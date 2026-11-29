@@ -18,6 +18,7 @@ function ProductsPageContent() {
   const filterParam = searchParams ? searchParams.get("filter") || "" : "";
   const categoryParam = searchParams ? searchParams.get("category") || "" : "";
   const brandParam = searchParams ? searchParams.get("brand") || "" : "";
+  const maxPriceParam = searchParams ? searchParams.get("maxPrice") || "" : "";
   const [searchTerm, setSearchTerm] = useState(urlSearch);
   const { addToCart } = useCart();
 
@@ -194,12 +195,12 @@ function ProductsPageContent() {
               <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", color: "#64748b", marginBottom: "8px" }}>
                 <Link href={homeHref} style={{ color: "#64748b", textDecoration: "none" }}>Home</Link>
                 <span>/</span>
-                {categoryParam || brandParam ? (
+                {categoryParam || brandParam || maxPriceParam ? (
                   <>
                     <Link href="/products" style={{ color: "#64748b", textDecoration: "none" }}>Products</Link>
                     <span>/</span>
                     <span style={{ color: "#ff4d6d", fontWeight: 700 }}>
-                      {categoryParam || brandParam}
+                      {maxPriceParam ? `Under ৳${maxPriceParam} Budget Store` : (categoryParam || brandParam)}
                     </span>
                   </>
                 ) : (
@@ -226,8 +227,10 @@ function ProductsPageContent() {
                     boxShadow: "0 1px 4px rgba(0,0,0,0.05)",
                   }}
                 >
-                  {categoryParam
-                    ? `🌸 11.11 ${categoryParam} Collection`
+                  {maxPriceParam
+                    ? `👛 Under ৳${maxPriceParam} Budget Store`
+                    : categoryParam
+                    ? `🌸 ${categoryParam} Collection`
                     : brandParam
                     ? `🌟 ${brandParam} Official`
                     : filterParam === "offers"
@@ -246,7 +249,9 @@ function ProductsPageContent() {
                   letterSpacing: "-0.5px",
                 }}
               >
-                {categoryParam
+                {maxPriceParam
+                  ? `Under ৳${maxPriceParam} Budget Collection`
+                  : categoryParam
                   ? `${categoryParam} Collection`
                   : brandParam
                   ? `${brandParam} Products`
@@ -256,15 +261,17 @@ function ProductsPageContent() {
               </h1>
 
               <p style={{ margin: 0, color: "#64748b", fontSize: "14px" }}>
-                {categoryParam
-                  ? `Showing authentic ${categoryParam} products available in stock with 11.11 mega deals.`
+                {maxPriceParam
+                  ? `Showing 100% authentic skincare, makeup & personal care items under ৳${maxPriceParam}.`
+                  : categoryParam
+                  ? `Showing authentic ${categoryParam} products available in stock.`
                   : brandParam
                   ? `Showing official authentic ${brandParam} products with fast nationwide delivery.`
                   : "Browse 100% authentic skincare, makeup & personal care items with guaranteed nationwide delivery."}
               </p>
             </div>
 
-            {(categoryParam || brandParam) && (
+            {(categoryParam || brandParam || maxPriceParam) && (
               <button
                 type="button"
                 onClick={() => router.push("/products")}
