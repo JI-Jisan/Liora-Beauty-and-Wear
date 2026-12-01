@@ -234,7 +234,13 @@ export default function WholesalePage() {
         body: JSON.stringify(orderPayload),
       });
 
-      const data = await res.json();
+      const rawText = await res.text();
+      let data = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        throw new Error(`সার্ভার থেকে ত্রুটি পাওয়া গেছে (HTTP ${res.status})। অনুগ্রহ করে আবার চেষ্টা করুন।`);
+      }
       if (!res.ok) throw new Error(data.message || "অর্ডার সম্পন্ন করা যায়নি");
 
       setOrderSuccess(data);

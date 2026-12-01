@@ -89,20 +89,22 @@ export async function ensureProductBatchStock(productId, targetStock, unitCost =
  * ownerName দিলে শুধু ওই ব্যক্তির stock থেকে নেবে।
  * ফেরত দেয়: { ok, allocations, avgCost, totalCost } অথবা { ok:false, available }
  */
-export async function allocateFIFO(productId, needQty, ownerName = null) {
+export async function allocateFIFO(productId, needQty, ownerName = null, options = {}) {
   const filter = { product: productId, remaining: { $gt: 0 } };
 
-  let batches = await PurchaseBatch.find(filter).sort({ purchaseDate: 1, _id: 1 });
+  let batches = Array.isArray(options.preloadedBatches)
+    ? [...options.preloadedBatches]
+    : await PurchaseBatch.find(filter).sort({ purchaseDate: 1, _id: 1 });
   let totalInBatches = batches.reduce((s, b) => s + (b.remaining || 0), 0);
 
   // ⭐ SAFETY AUTO-RECONCILIATION:
   // যদি ব্যাচে পর্যাপ্ত স্টক না থাকে কিন্তু Product ডকুমেন্টে স্টক থাকে:
   if (totalInBatches < needQty) {
-    const prod = await Product.findById(productId);
+    const prod = options.preloadedProduct || await Product.findById(productId);
     if (prod && (prod.stockQuantity || 0) >= needQty) {
       const neededExtra = Math.max(needQty - totalInBatches, (prod.stockQuantity || 0) - totalInBatches);
       if (neededExtra > 0) {
-        await PurchaseBatch.create({
+        const createdBatch = await PurchaseBatch.create({
           product: prod._id,
           productName: prod.name || "Product",
           qty: neededExtra,
@@ -114,8 +116,8 @@ export async function allocateFIFO(productId, needQty, ownerName = null) {
           supplier: "Stock Adjustment",
           note: "Auto-reconciled on checkout",
         });
-        // ব্যাচ রি-লোড করো
-        batches = await PurchaseBatch.find(filter).sort({ purchaseDate: 1, _id: 1 });
+        batches.push(createdBatch);
+        totalInBatches += neededExtra;
       }
     }
   }
@@ -151,16 +153,19 @@ export async function allocateFIFO(productId, needQty, ownerName = null) {
   }
 
   const totalCost = allocations.reduce((s, a) => s + a.qty * a.unitCost, 0);
-  return { ok: true, allocations, avgCost: totalCost / needQty, totalCost };
+  const remainingAfter = Math.max(0, totalInBatches - needQty);
+  return { ok: true, allocations, avgCost: totalCost / needQty, totalCost, remainingAfter };
 }
 
 /** allocation ফিরিয়ে দেওয়া (order cancel / reassign / rollback) */
 export async function releaseAllocations(allocations = []) {
-  for (const a of allocations) {
-    if (a.batch && a.qty > 0) {
-      await PurchaseBatch.findByIdAndUpdate(a.batch, { $inc: { remaining: a.qty } });
-    }
-  }
+  const valid = allocations.filter((a) => a?.batch && a?.qty > 0);
+  if (valid.length === 0) return;
+  await Promise.all(
+    valid.map((a) =>
+      PurchaseBatch.findByIdAndUpdate(a.batch, { $inc: { remaining: a.qty } }).catch(() => {})
+    )
+  );
 }
 
 /** পুরো অর্ডারের stock ফেরত (cancel/return এর সময়) */

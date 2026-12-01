@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/db";
-import { Order, Product, Category, SiteSettings, Customer, Brand, nextOrderIdentity } from "@/lib/models";
+import { Order, Product, Category, SiteSettings, Customer, Brand, PurchaseBatch, nextOrderIdentity } from "@/lib/models";
 import { getAdminFromRequest } from "@/lib/adminGuard";
 import { getUserFromRequest } from "@/lib/firebaseAdmin";
 import crypto from "crypto";
@@ -55,11 +55,15 @@ import { getCampusCoupon } from "@/lib/campusCoupons";
 
 export async function POST(req) {
   const reserved = [];
+  const doneAllocations = []; // rollback এর জন্য
   const rollback = async () => {
     for (const r of reserved) {
       await Product.updateOne({ _id: r.id }, { $inc: { stockQuantity: r.qty } }).catch(
         () => {}
       );
+    }
+    if (doneAllocations.length > 0) {
+      await releaseAllocations(doneAllocations).catch(() => {});
     }
   };
 
@@ -109,22 +113,53 @@ export async function POST(req) {
       return NextResponse.json({ message: "সম্পূর্ণ ঠিকানা লিখুন" }, { status: 400 });
     if (!Array.isArray(body.items) || body.items.length === 0)
       return NextResponse.json({ message: "কার্ট খালি" }, { status: 400 });
-    if (body.items.length > 50)
+
+    const maxItemsAllowed =
+      String(body.orderType || "").toLowerCase() === "wholesale" || body.isWholesale === true ? 200 : 60;
+    if (body.items.length > maxItemsAllowed)
       return NextResponse.json({ message: "অনেক বেশি আইটেম" }, { status: 400 });
 
-    // Identify user role and order type
-    let authUser = null;
-    let customerDoc = null;
-    try {
-      authUser = await getUserFromRequest(req);
-      if (authUser?.uid) {
-        customerDoc = await Customer.findOne({ firebaseUid: authUser.uid }).lean();
-        if (!customerDoc && authUser.email) {
-          customerDoc = await Customer.findOne({ email: authUser.email.toLowerCase().trim() }).lean();
-        }
+    const prelimWholesale =
+      String(body.orderType || "").toLowerCase() === "wholesale" || body.isWholesale === true;
+    const prelimMaxQty = prelimWholesale ? 1000 : MAX_QTY_PER_ITEM;
+
+    // Pre-validate item quantities & productIds before querying DB
+    const uniqueProductIdsSet = new Set();
+    for (const raw of body.items) {
+      const productId = raw.productId || raw._id;
+      if (!productId || !/^[0-9a-fA-F]{24}$/.test(String(productId))) {
+        return NextResponse.json({ message: "ভুল প্রোডাক্ট" }, { status: 400 });
       }
-    } catch (e) {
-      authUser = null;
+      uniqueProductIdsSet.add(String(productId));
+    }
+    const uniqueProductIds = Array.from(uniqueProductIdsSet);
+
+    // Parallel preload: authUser, products, categories, brands, batches, settings
+    const [
+      authUserResult,
+      preloadedProducts,
+      allCategories,
+      allBrands,
+      preloadedBatches,
+      settingsDoc,
+    ] = await Promise.all([
+      getUserFromRequest(req).catch(() => null),
+      Product.find({ _id: { $in: uniqueProductIds } }).lean(),
+      Category.find({}).select("_id name").lean(),
+      Brand.find({}).select("_id name wholesaleMarginPct").lean(),
+      PurchaseBatch.find({ product: { $in: uniqueProductIds }, remaining: { $gt: 0 } })
+        .sort({ purchaseDate: 1, _id: 1 })
+        .lean(),
+      SiteSettings.findOne().lean(),
+    ]);
+
+    const authUser = authUserResult || null;
+    let customerDoc = null;
+    if (authUser?.uid) {
+      customerDoc = await Customer.findOne({ firebaseUid: authUser.uid }).lean();
+      if (!customerDoc && authUser.email) {
+        customerDoc = await Customer.findOne({ email: authUser.email.toLowerCase().trim() }).lean();
+      }
     }
 
     const requestedType = String(body.orderType || "").toLowerCase();
@@ -148,47 +183,113 @@ export async function POST(req) {
         ((customerDoc?.role === "reseller" || customerDoc?.role === "team_leader") && requestedType !== "retail"));
 
     const orderType = isWholesaleReq ? "wholesale" : isResellerReq ? "reseller" : "retail";
-    const itemMaxLimit = orderType === "wholesale" ? 1000 : MAX_QTY_PER_ITEM;
+    const itemMaxLimit = orderType === "wholesale" ? 1000 : Math.max(prelimMaxQty, MAX_QTY_PER_ITEM);
 
-    // ---- দাম ও স্টক: সার্ভার থেকে FIFO ব্যাচ এলগোরিদম দ্বারা (অ্যাডমিন কাস্টম দাম সাপোর্টসহ) ----
+    // Build fast O(1) lookup maps
+    const productMap = new Map(preloadedProducts.map((p) => [String(p._id), p]));
+    const catMap = new Map(allCategories.map((c) => [String(c._id), c]));
+    const brandMap = new Map(allBrands.map((b) => [String(b._id), b]));
+    const batchesByProduct = new Map();
+    for (const b of preloadedBatches) {
+      const pid = String(b.product);
+      if (!batchesByProduct.has(pid)) batchesByProduct.set(pid, []);
+      batchesByProduct.get(pid).push(b);
+    }
+
+    // Validate quantities and product existence before touching any stock
+    for (const raw of body.items) {
+      const qty = Number(raw.quantity);
+      if (!Number.isInteger(qty) || qty < 1 || qty > itemMaxLimit) {
+        return NextResponse.json({ message: `পরিমাণ সঠিক নয় (সর্বোচ্চ ${itemMaxLimit} পিস)` }, { status: 400 });
+      }
+      const productId = String(raw.productId || raw._id);
+      if (!productMap.has(productId)) {
+        return NextResponse.json({ message: "প্রোডাক্ট পাওয়া যায়নি" }, { status: 404 });
+      }
+    }
+
+    let isResellerStar = false;
+    if (orderType === "reseller") {
+      const rEmail = (body.resellerDetails?.resellerEmail || body.resellerEmail || authUser?.email || body.customerEmail || "").toLowerCase().trim();
+      if (rEmail) {
+        if (customerDoc && customerDoc.email?.toLowerCase().trim() === rEmail) {
+          isResellerStar = Boolean(customerDoc.isWeeklyStar);
+        } else {
+          const rc = await Customer.findOne({ email: rEmail }).select("isWeeklyStar").lean();
+          isResellerStar = Boolean(rc?.isWeeklyStar);
+        }
+      }
+    }
+
+    // ---- দাম ও স্টক: সার্ভার থেকে দ্রুত Concurrent FIFO ব্যাচ এলগোরিদম দ্বারা ----
     const items = [];
-    const doneAllocations = []; // rollback এর জন্য
+    const stockBulkOps = [];
     let subtotal = 0;
     let totalCost = 0;
     let totalSavings = 0;
 
-    for (const raw of body.items) {
-      const qty = Number(raw.quantity);
-      if (!Number.isInteger(qty) || qty < 1 || qty > itemMaxLimit) {
-        await releaseAllocations(doneAllocations);
-        return NextResponse.json({ message: `পরিমাণ সঠিক নয় (সর্বোচ্চ ${itemMaxLimit} পিস)` }, { status: 400 });
-      }
+    // Run allocations in fast parallel chunks (if duplicate productIds exist, process sequentially to avoid race)
+    const hasDuplicates = uniqueProductIds.length !== body.items.length;
+    const allocResults = new Array(body.items.length);
 
-      const productId = raw.productId || raw._id;
-      if (!productId || !/^[0-9a-fA-F]{24}$/.test(String(productId))) {
-        await releaseAllocations(doneAllocations);
-        return NextResponse.json({ message: "ভুল প্রোডাক্ট" }, { status: 400 });
+    if (hasDuplicates) {
+      for (let idx = 0; idx < body.items.length; idx++) {
+        const raw = body.items[idx];
+        const productId = String(raw.productId || raw._id);
+        const p = productMap.get(productId);
+        const qty = Number(raw.quantity);
+        const res = await allocateFIFO(p._id, qty, null);
+        if (!res.ok) {
+          await releaseAllocations(doneAllocations);
+          return NextResponse.json(
+            { message: `"${p.name}" — পর্যাপ্ত স্টকে নেই (আছে ${res.available || 0} পিস)` },
+            { status: 409 }
+          );
+        }
+        doneAllocations.push(...res.allocations);
+        allocResults[idx] = res;
       }
-
-      const p = await Product.findById(productId);
-      if (!p) {
-        await releaseAllocations(doneAllocations);
-        return NextResponse.json({ message: "প্রোডাক্ট পাওয়া যায়নি" }, { status: 404 });
-      }
-
-      // FIFO allocation — পুরোনো batch আগে
-      const res = await allocateFIFO(p._id, qty, null);
-      if (!res.ok) {
-        await releaseAllocations(doneAllocations);
-        return NextResponse.json(
-          {
-            message: `"${p.name}" — পর্যাপ্ত স্টকে নেই (আছে ${res.available || 0} পিস)`,
-          },
-          { status: 409 }
+    } else {
+      const CHUNK_SIZE = 12;
+      for (let start = 0; start < body.items.length; start += CHUNK_SIZE) {
+        const slice = body.items.slice(start, start + CHUNK_SIZE);
+        const chunkRes = await Promise.all(
+          slice.map((raw) => {
+            const productId = String(raw.productId || raw._id);
+            const p = productMap.get(productId);
+            const qty = Number(raw.quantity);
+            return allocateFIFO(p._id, qty, null, {
+              preloadedProduct: p,
+              preloadedBatches: batchesByProduct.get(productId) || [],
+            }).then((res) => ({ res, p, qty }));
+          })
         );
+        for (let offset = 0; offset < chunkRes.length; offset++) {
+          const { res, p } = chunkRes[offset];
+          if (res.ok) {
+            doneAllocations.push(...res.allocations);
+            allocResults[start + offset] = res;
+          } else {
+            // Collect any successful allocations in this chunk before failing
+            for (let k = offset + 1; k < chunkRes.length; k++) {
+              if (chunkRes[k].res.ok) doneAllocations.push(...chunkRes[k].res.allocations);
+            }
+            await releaseAllocations(doneAllocations);
+            return NextResponse.json(
+              { message: `"${p.name}" — পর্যাপ্ত স্টকে নেই (আছে ${res.available || 0} পিস)` },
+              { status: 409 }
+            );
+          }
+        }
       }
+    }
 
-      doneAllocations.push(...res.allocations);
+    for (let idx = 0; idx < body.items.length; idx++) {
+      const raw = body.items[idx];
+      const qty = Number(raw.quantity);
+      const productId = String(raw.productId || raw._id);
+      const p = productMap.get(productId);
+      const res = allocResults[idx];
 
       // দাম নির্ধারণ: হোলসেল বা রিসেলার অনুযায়ী
       const defaultRetailPrice = Number(p.offerPrice ?? p.originalPrice ?? 0);
@@ -196,11 +297,9 @@ export async function POST(req) {
 
       if (orderType === "wholesale") {
         let marginPct = 7;
-        if (p.brand) {
-          const b = await Brand.findById(p.brand).select("wholesaleMarginPct").lean();
-          if (b && typeof b.wholesaleMarginPct === "number" && b.wholesaleMarginPct > 0) {
-            marginPct = b.wholesaleMarginPct;
-          }
+        const b = p.brand ? brandMap.get(String(p.brand)) : null;
+        if (b && typeof b.wholesaleMarginPct === "number" && b.wholesaleMarginPct > 0) {
+          marginPct = b.wholesaleMarginPct;
         }
         const explicitWs = Number(p.wholesalePrice || 0);
         if (explicitWs > 0 && defaultRetailPrice > 0 && explicitWs < defaultRetailPrice) {
@@ -216,14 +315,7 @@ export async function POST(req) {
         if (p.resellerPrice > 0) {
           calculatedPrice = Number(p.resellerPrice);
         } else {
-          // Standard: 8% discount from retail. Weekly Star: 10% discount from retail!
-          let isStar = false;
-          const rEmail = (body.resellerDetails?.resellerEmail || customerEmail || "").toLowerCase().trim();
-          if (rEmail) {
-            const rc = await Customer.findOne({ email: rEmail }).select("isWeeklyStar").lean();
-            if (rc?.isWeeklyStar) isStar = true;
-          }
-          const discountPct = isStar ? 10 : 8;
+          const discountPct = isResellerStar ? 10 : 8;
           calculatedPrice = Math.round(defaultRetailPrice * (1 - discountPct / 100));
         }
       } else if (orderType === "retail" && body.couponCode) {
@@ -258,17 +350,10 @@ export async function POST(req) {
       subtotal += price * qty;
       totalCost += (res.totalCost || res.avgCost * qty);
 
-      let categoryName = "";
-      if (p.category) {
-        const cat = await Category.findById(p.category).select("name").lean();
-        categoryName = cat?.name || "";
-      }
-
-      let brandName = "";
-      if (p.brand) {
-        const br = await Brand.findById(p.brand).select("name").lean();
-        brandName = br?.name || "";
-      }
+      const cat = p.category ? catMap.get(String(p.category)) : null;
+      const categoryName = cat?.name || "";
+      const br = p.brand ? brandMap.get(String(p.brand)) : null;
+      const brandName = br?.name || "";
 
       items.push({
         productId: p._id,
@@ -285,7 +370,28 @@ export async function POST(req) {
         image: p.image || "",
       });
 
-      await syncProductStock(p._id, Product);
+      if (typeof res.remainingAfter === "number") {
+        const newTotal = res.remainingAfter;
+        const status = newTotal <= 0 ? "Out of Stock" : newTotal <= 5 ? "Limited Stock" : "In Stock";
+        stockBulkOps.push({
+          updateOne: {
+            filter: { _id: p._id },
+            update: {
+              $set: {
+                stockQuantity: newTotal,
+                stockStatus: status,
+                inStock: newTotal > 0 && status !== "Out of Stock",
+              },
+            },
+          },
+        });
+      } else {
+        await syncProductStock(p._id, Product);
+      }
+    }
+
+    if (stockBulkOps.length > 0) {
+      await Product.bulkWrite(stockBulkOps);
     }
 
     const district = String(body.district || "").trim() || "Dhaka";
@@ -296,7 +402,7 @@ export async function POST(req) {
     const isUrgent = isDhaka && deliveryType === "urgent";
 
     // ---- ডেলিভারি চার্জ নির্ধারণ (অ্যাডমিন কাস্টম ডেলিভারি ফি সাপোর্টসহ) ----
-    const settings = (await SiteSettings.findOne().lean()) || {};
+    const settings = settingsDoc || {};
     const baseCharge = isUrgent ? 250 : (isDhaka ? (Number(settings.deliveryInside) || 70) : (Number(settings.deliveryOutside) || 130));
     const thresholdDhaka = Number(settings.freeDeliveryThresholdDhaka ?? 1999);
     const thresholdOutside = Number(settings.freeDeliveryThresholdOutside ?? 2999);
@@ -321,14 +427,7 @@ export async function POST(req) {
 
     const total = Math.max(0, subtotal + deliveryCharge - discount);
 
-    let user = authUser;
-    if (!user) {
-      try {
-        user = await getUserFromRequest(req);
-      } catch (e) {
-        user = null;
-      }
-    }
+    const user = authUser;
 
     const firebaseUid = user?.uid || body.firebaseUid || null;
     const customerEmail = (orderType === "reseller" ? (body.customerEmail || "") : (user?.email || body.customerEmail || "")).toLowerCase().trim();
