@@ -2,6 +2,13 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import ResellerPayoutManager from "./ResellerPayoutManager";
+import {
+  DEFAULT_RESELLER_WA_TEMPLATE,
+  buildResellerDefaultMessage,
+  getSavedResellerWaTemplate,
+  openWhatsAppBusiness,
+  saveResellerWaTemplate,
+} from "@/lib/whatsappBusiness";
 
 export default function B2BManager() {
   const [users, setUsers] = useState([]);
@@ -74,6 +81,11 @@ export default function B2BManager() {
   });
 
   const [saving, setSaving] = useState(false);
+
+  // WhatsApp Business Default Reseller Message Template
+  const [showWaTemplateEditor, setShowWaTemplateEditor] = useState(false);
+  const [waTemplateText, setWaTemplateText] = useState(DEFAULT_RESELLER_WA_TEMPLATE);
+  const [waTemplateSavedToast, setWaTemplateSavedToast] = useState(false);
 
   const getAdminToken = () =>
     typeof window !== "undefined" ? localStorage.getItem("jt_admin_token") || "" : "";
@@ -203,6 +215,7 @@ export default function B2BManager() {
 
   useEffect(() => {
     loadData();
+    setWaTemplateText(getSavedResellerWaTemplate());
   }, []);
 
   // Filtered Users
@@ -833,21 +846,161 @@ export default function B2BManager() {
                 ))}
               </div>
 
-              <input
-                type="text"
-                placeholder="🔍 Search name, email, phone, store..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                style={{
-                  padding: "8px 14px",
-                  borderRadius: 8,
-                  border: "1px solid #cbd5e1",
-                  fontSize: 12.5,
-                  minWidth: 260,
-                  outline: "none",
-                }}
-              />
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  onClick={() => setShowWaTemplateEditor((prev) => !prev)}
+                  style={{
+                    padding: "8px 13px",
+                    borderRadius: 8,
+                    border: "1px solid #075e54",
+                    background: showWaTemplateEditor ? "#075e54" : "#ecfdf5",
+                    color: showWaTemplateEditor ? "#ffffff" : "#065f46",
+                    fontSize: 12,
+                    fontWeight: 800,
+                    cursor: "pointer",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 5,
+                    whiteSpace: "nowrap",
+                  }}
+                  title="রিসেলারদের জন্য ডিফল্ট WhatsApp Business মেসেজ কাস্টমাইজ করুন"
+                >
+                  💬 WA Business Default Msg {showWaTemplateEditor ? "▲" : "✏️"}
+                </button>
+
+                <input
+                  type="text"
+                  placeholder="🔍 Search name, email, phone, store..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  style={{
+                    padding: "8px 14px",
+                    borderRadius: 8,
+                    border: "1px solid #cbd5e1",
+                    fontSize: 12.5,
+                    minWidth: 260,
+                    outline: "none",
+                  }}
+                />
+              </div>
             </div>
+
+            {showWaTemplateEditor && (
+              <div
+                style={{
+                  background: "linear-gradient(135deg, #ecfdf5 0%, #f0fdfa 100%)",
+                  border: "1px solid #6ee7b7",
+                  borderRadius: 12,
+                  padding: "14px 16px",
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 900, color: "#065f46", display: "flex", alignItems: "center", gap: 6 }}>
+                      <span>💬</span> রিসেলার ডিফল্ট WhatsApp Business মেসেজ
+                    </div>
+                    <div style={{ fontSize: 11, color: "#047857", marginTop: 2 }}>
+                      যেকোনো রিসেলারের <strong>&quot;WA Business&quot;</strong> বাটনে ক্লিক করলে সরাসরি আপনার <strong>WhatsApp Business</strong> অ্যাপে (অথবা ডেস্কটপ Web-এ) এই মেসেজটি রেডি হয়ে ওপেন হবে।
+                    </div>
+                  </div>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    {[
+                      { tag: "{name}", label: "নাম" },
+                      { tag: "{store}", label: "স্টোর" },
+                      { tag: "{wallet}", label: "ওয়ালেট" },
+                      { tag: "{rate}", label: "কমিশন %" },
+                    ].map((ph) => (
+                      <button
+                        key={ph.tag}
+                        type="button"
+                        onClick={() => setWaTemplateText((prev) => `${prev}${prev.endsWith(" ") || prev.endsWith("\n") ? "" : " "}${ph.tag}`)}
+                        style={{
+                          padding: "3px 8px",
+                          borderRadius: 6,
+                          border: "1px solid #a7f3d0",
+                          background: "#ffffff",
+                          color: "#065f46",
+                          fontSize: 10.5,
+                          fontWeight: 800,
+                          cursor: "pointer",
+                        }}
+                      >
+                        + {ph.tag} ({ph.label})
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <textarea
+                  rows={4}
+                  value={waTemplateText}
+                  onChange={(e) => setWaTemplateText(e.target.value)}
+                  style={{
+                    width: "100%",
+                    boxSizing: "border-box",
+                    padding: "10px 12px",
+                    borderRadius: 8,
+                    border: "1px solid #34d399",
+                    fontSize: 12.5,
+                    lineHeight: 1.5,
+                    color: "#0f172a",
+                    background: "#ffffff",
+                    resize: "vertical",
+                    fontFamily: "inherit",
+                  }}
+                />
+
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 8, flexWrap: "wrap", gap: 8 }}>
+                  <div style={{ fontSize: 11, color: "#065f46", fontWeight: 700 }}>
+                    {waTemplateSavedToast ? "✅ ডিফল্ট মেসেজ সেভ করা হয়েছে!" : "টিপস: সরাসরি ক্লিক করলেই এই মেসেজ প্রি-ফিল হয়ে যাবে।"}
+                  </div>
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setWaTemplateText(DEFAULT_RESELLER_WA_TEMPLATE);
+                        saveResellerWaTemplate("");
+                        setWaTemplateSavedToast(true);
+                        setTimeout(() => setWaTemplateSavedToast(false), 2500);
+                      }}
+                      style={{
+                        padding: "6px 12px",
+                        borderRadius: 6,
+                        border: "1px solid #cbd5e1",
+                        background: "#ffffff",
+                        color: "#475569",
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        cursor: "pointer",
+                      }}
+                    >
+                      ↺ Reset Default
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        saveResellerWaTemplate(waTemplateText);
+                        setWaTemplateSavedToast(true);
+                        setTimeout(() => setWaTemplateSavedToast(false), 2500);
+                      }}
+                      style={{
+                        padding: "6px 14px",
+                        borderRadius: 6,
+                        border: "none",
+                        background: "#128c7e",
+                        color: "#ffffff",
+                        fontSize: 11.5,
+                        fontWeight: 800,
+                        cursor: "pointer",
+                      }}
+                    >
+                      💾 Save Default Message
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* Bottom row: Role Filter Buttons */}
             <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", padding: "8px 12px", background: "#f8fafc", borderRadius: 10, border: "1px solid #e2e8f0" }}>
@@ -926,7 +1079,37 @@ export default function B2BManager() {
                             <span style={{ fontSize: 12 }}>👁️</span>
                           </div>
                           <div style={{ fontSize: 11.5, color: "#64748b" }}>{u.email}</div>
-                          {u.phone && <div style={{ fontSize: 11, color: "#0284c7" }}>📞 {u.phone}</div>}
+                          {(u.phone || u.resellerStorePhone) && (
+                            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginTop: 2 }}>
+                              <span style={{ fontSize: 11, color: "#0284c7" }}>📞 {u.phone || u.resellerStorePhone}</span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openWhatsAppBusiness(
+                                    u.phone || u.resellerStorePhone,
+                                    buildResellerDefaultMessage(u, waTemplateText)
+                                  );
+                                }}
+                                style={{
+                                  background: "#128c7e",
+                                  color: "#ffffff",
+                                  border: "none",
+                                  borderRadius: 5,
+                                  padding: "1px 6px",
+                                  fontSize: 10,
+                                  fontWeight: 800,
+                                  cursor: "pointer",
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: 3,
+                                }}
+                                title="সরাসরি WhatsApp Business-এ মেসেজ দিন"
+                              >
+                                💬 WA Biz
+                              </button>
+                            </div>
+                          )}
                           {u.address && <div style={{ fontSize: 11, color: "#475569", marginTop: 2 }}>📍 {u.address}</div>}
                           {u.fbPageLink && (
                             <a
@@ -1116,6 +1299,34 @@ export default function B2BManager() {
                         </td>
                         <td style={{ padding: "12px 14px", textAlign: "center" }}>
                           <div style={{ display: "flex", gap: 6, justifyContent: "center", flexWrap: "wrap" }}>
+                            {(u.phone || u.resellerStorePhone) && (
+                              <button
+                                type="button"
+                                title="সরাসরি WhatsApp Business-এ ডিফল্ট মেসেজ ওপেন করুন"
+                                onClick={() =>
+                                  openWhatsAppBusiness(
+                                    u.phone || u.resellerStorePhone,
+                                    buildResellerDefaultMessage(u, waTemplateText)
+                                  )
+                                }
+                                style={{
+                                  background: "#128c7e",
+                                  border: "1px solid #075e54",
+                                  color: "#ffffff",
+                                  padding: "4px 8px",
+                                  borderRadius: 6,
+                                  fontSize: 11,
+                                  fontWeight: 800,
+                                  cursor: "pointer",
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: 3,
+                                  boxShadow: "0 1px 3px rgba(18, 140, 126, 0.25)",
+                                }}
+                              >
+                                💬 WA Business
+                              </button>
+                            )}
                             {Number(u.walletBalance || 0) > 0 && (
                               <button
                                 type="button"
@@ -1538,26 +1749,55 @@ export default function B2BManager() {
                               </div>
                             </div>
 
-                            <button
-                              type="button"
-                              onClick={() => handleToggleStar(member)}
-                              style={{
-                                padding: "4px 10px",
-                                borderRadius: 14,
-                                fontSize: 11,
-                                fontWeight: 900,
-                                cursor: "pointer",
-                                border: member.isWeeklyStar ? "1px solid #f59e0b" : "1px solid #cbd5e1",
-                                background: member.isWeeklyStar ? "#fef3c7" : "#fff",
-                                color: member.isWeeklyStar ? "#b45309" : "#64748b",
-                                display: "inline-flex",
-                                alignItems: "center",
-                                gap: 3,
-                              }}
-                              title="ক্লিক করে ৮% এবং ১০% স্টার মার্জিনে টগল করুন"
-                            >
-                              {member.isWeeklyStar ? "⭐ 10% Star Club" : "⚪ 8% Standard"}
-                            </button>
+                            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                              {(member.phone || member.resellerStorePhone) && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    openWhatsAppBusiness(
+                                      member.phone || member.resellerStorePhone,
+                                      buildResellerDefaultMessage(member, waTemplateText)
+                                    )
+                                  }
+                                  style={{
+                                    padding: "4px 8px",
+                                    borderRadius: 14,
+                                    fontSize: 10.5,
+                                    fontWeight: 800,
+                                    cursor: "pointer",
+                                    border: "none",
+                                    background: "#128c7e",
+                                    color: "#ffffff",
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: 3,
+                                  }}
+                                  title="সরাসরি WhatsApp Business-এ মেসেজ দিন"
+                                >
+                                  💬 WA Biz
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleToggleStar(member)}
+                                style={{
+                                  padding: "4px 10px",
+                                  borderRadius: 14,
+                                  fontSize: 11,
+                                  fontWeight: 900,
+                                  cursor: "pointer",
+                                  border: member.isWeeklyStar ? "1px solid #f59e0b" : "1px solid #cbd5e1",
+                                  background: member.isWeeklyStar ? "#fef3c7" : "#fff",
+                                  color: member.isWeeklyStar ? "#b45309" : "#64748b",
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: 3,
+                                }}
+                                title="ক্লিক করে ৮% এবং ১০% স্টার মার্জিনে টগল করুন"
+                              >
+                                {member.isWeeklyStar ? "⭐ 10% Star Club" : "⚪ 8% Standard"}
+                              </button>
+                            </div>
                           </div>
                         ))}
                       </div>
@@ -1604,22 +1844,48 @@ export default function B2BManager() {
                           <div style={{ fontWeight: 800, color: "#0f172a", fontSize: 12 }}>{member.name || member.email}</div>
                           <div style={{ fontSize: 11, color: "#64748b" }}>{member.email}</div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => handleToggleStar(member)}
-                          style={{
-                            padding: "4px 8px",
-                            borderRadius: 12,
-                            fontSize: 10.5,
-                            fontWeight: 800,
-                            cursor: "pointer",
-                            border: member.isWeeklyStar ? "1px solid #f59e0b" : "1px solid #cbd5e1",
-                            background: member.isWeeklyStar ? "#fef3c7" : "#fff",
-                            color: member.isWeeklyStar ? "#b45309" : "#64748b",
-                          }}
-                        >
-                          {member.isWeeklyStar ? "⭐ 10% Star" : "⚪ 8% Std"}
-                        </button>
+                        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                          {(member.phone || member.resellerStorePhone) && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openWhatsAppBusiness(
+                                  member.phone || member.resellerStorePhone,
+                                  buildResellerDefaultMessage(member, waTemplateText)
+                                )
+                              }
+                              style={{
+                                padding: "4px 8px",
+                                borderRadius: 12,
+                                fontSize: 10.5,
+                                fontWeight: 800,
+                                cursor: "pointer",
+                                border: "none",
+                                background: "#128c7e",
+                                color: "#ffffff",
+                              }}
+                              title="সরাসরি WhatsApp Business-এ মেসেজ দিন"
+                            >
+                              💬 WA Biz
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleToggleStar(member)}
+                            style={{
+                              padding: "4px 8px",
+                              borderRadius: 12,
+                              fontSize: 10.5,
+                              fontWeight: 800,
+                              cursor: "pointer",
+                              border: member.isWeeklyStar ? "1px solid #f59e0b" : "1px solid #cbd5e1",
+                              background: member.isWeeklyStar ? "#fef3c7" : "#fff",
+                              color: member.isWeeklyStar ? "#b45309" : "#64748b",
+                            }}
+                          >
+                            {member.isWeeklyStar ? "⭐ 10% Star" : "⚪ 8% Std"}
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -2510,11 +2776,11 @@ export default function B2BManager() {
                   <div>
                     <span style={{ fontSize: 11.5, fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>মোবাইল নম্বর:</span>
                     <div style={{ fontSize: 14, fontWeight: 800, color: "#0f172a", marginTop: 2, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                      <span>{selectedViewUser.phone || "—"}</span>
-                      {selectedViewUser.phone && (
+                      <span>{selectedViewUser.phone || selectedViewUser.resellerStorePhone || "—"}</span>
+                      {(selectedViewUser.phone || selectedViewUser.resellerStorePhone) && (
                         <>
                           <a
-                            href={`tel:${selectedViewUser.phone}`}
+                            href={`tel:${selectedViewUser.phone || selectedViewUser.resellerStorePhone}`}
                             style={{
                               background: "#f1f5f9",
                               color: "#0369a1",
@@ -2528,31 +2794,32 @@ export default function B2BManager() {
                           >
                             📞 Call
                           </a>
-                          {(() => {
-                            const raw = (selectedViewUser.phone || "").replace(/\D/g, "");
-                            const clean = raw.startsWith("88") ? raw : raw.startsWith("0") ? "88" + raw : "880" + raw;
-                            return (
-                              <a
-                                href={`https://wa.me/${clean}?text=${encodeURIComponent(`আসসালামু আলাইকুম ${selectedViewUser.name || ""}। LIORA Beauty & Wear থেকে যোগাযোগ করছি। আপনার রিসেলার/হোলসেল আবেদন সংক্রান্ত তথ্য:`)}`}
-                                target="_blank"
-                                rel="noreferrer"
-                                style={{
-                                  background: "#25d366",
-                                  color: "#ffffff",
-                                  padding: "2px 8px",
-                                  borderRadius: 6,
-                                  fontSize: 11,
-                                  fontWeight: 800,
-                                  textDecoration: "none",
-                                  display: "inline-flex",
-                                  alignItems: "center",
-                                  gap: 3,
-                                }}
-                              >
-                                💬 WhatsApp
-                              </a>
-                            );
-                          })()}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openWhatsAppBusiness(
+                                selectedViewUser.phone || selectedViewUser.resellerStorePhone,
+                                buildResellerDefaultMessage(selectedViewUser, waTemplateText)
+                              )
+                            }
+                            style={{
+                              background: "#128c7e",
+                              color: "#ffffff",
+                              border: "1px solid #075e54",
+                              padding: "3px 10px",
+                              borderRadius: 6,
+                              fontSize: 11,
+                              fontWeight: 800,
+                              cursor: "pointer",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: 4,
+                              boxShadow: "0 2px 6px rgba(18, 140, 126, 0.25)",
+                            }}
+                            title="সরাসরি WhatsApp Business-এ ডিফল্ট মেসেজ ওপেন করুন"
+                          >
+                            💬 WhatsApp Business
+                          </button>
                         </>
                       )}
                     </div>

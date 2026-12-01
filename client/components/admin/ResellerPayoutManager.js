@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
+import { openWhatsAppBusiness } from "@/lib/whatsappBusiness";
 
 export default function ResellerPayoutManager({ onDirectPayTrigger, initialUserToPay = null }) {
   const [payouts, setPayouts] = useState([]);
@@ -674,9 +675,38 @@ export default function ResellerPayoutManager({ onDirectPayTrigger, initialUserT
                         <div style={{ fontSize: 11, color: "#475569" }}>
                           {p.resellerEmail}
                         </div>
-                        {p.resellerPhone && (
-                          <div style={{ fontSize: 10.5, color: "#64748b" }}>
-                            ফোন: {p.resellerPhone}
+                        {(p.resellerPhone || p.payoutAccount) && (
+                          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginTop: 2 }}>
+                            {p.resellerPhone && (
+                              <span style={{ fontSize: 10.5, color: "#64748b" }}>
+                                ফোন: {p.resellerPhone}
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const resellerLabel = p.resellerStoreName || p.resellerName || "রিসেলার বন্ধু";
+                                const statusLabel = p.status === "completed" ? "সফলভাবে সম্পন্ন হয়েছে ✅" : p.status === "cancelled" ? "বাতিল করা হয়েছে" : "প্রক্রিয়াধীন আছে ⏳";
+                                const msg = `আসসালামু আলাইকুম ${resellerLabel}! 🌸\nLIORA Beauty & Wear থেকে আপনার ৳${Number(reqAmount || 0).toLocaleString()} (${p.payoutMethod || "bKash"}: ${p.payoutAccount || ""}) রিসেলার পে-আউট ${statusLabel}।\nধন্যবাদ! ✨`;
+                                openWhatsAppBusiness(p.resellerPhone || p.payoutAccount, msg);
+                              }}
+                              style={{
+                                background: "#128c7e",
+                                color: "#ffffff",
+                                border: "none",
+                                borderRadius: 5,
+                                padding: "1px 6px",
+                                fontSize: 10,
+                                fontWeight: 800,
+                                cursor: "pointer",
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: 3,
+                              }}
+                              title="সরাসরি WhatsApp Business-এ পে-আউট মেসেজ পাঠান"
+                            >
+                              💬 WA Biz
+                            </button>
                           </div>
                         )}
                         <div style={{ fontSize: 10, color: "#0284c7", marginTop: 2, fontWeight: 700 }}>
