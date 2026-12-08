@@ -6,14 +6,13 @@ import { uploadToCloudinary } from "@/lib/cloudinary";
 
 const PRESET_LINKS = [
   { label: "🛍️ সকল পণ্য", url: "/products" },
-  { label: "💄 Swiss Beauty (সুইস বিউটি)", url: "/brand/swiss-beauty" },
-  { label: "🌸 K-Beauty (কোরিয়ান গ্লাস স্কিন)", url: "/products?category=K-Beauty" },
-  { label: "💇‍♀️ Hair Care (হেয়ার কেয়ার)", url: "/products?category=Hair+Care" },
-  { label: "✨ Beauty Glazed মেকআপ", url: "/brand/beauty-glazed" },
-  { label: "💧 স্কিনকেয়ার ও সিরাম", url: "/products?category=Serum" },
-  { label: "⚡ ফ্ল্যাশ সেল", url: "/flash-sales" },
-  { label: "🎁 অফার / ক্লিয়ারেন্স", url: "/clearance" },
-  { label: "✨ কোরিয়ান কম্বো", url: "/combo" },
+  { label: "💸 ৪৯৯ টাকার বাজেট স্টোর", url: "/products?maxPrice=499" },
+  { label: "🌸 কোরিয়ান স্কিনকেয়ার", url: "/products?search=Korean" },
+  { label: "💄 লিপস্টিক ও মেকআপ", url: "/products?category=Lipsticks" },
+  { label: "☀️ সানস্ক্রিন", url: "/products?category=Sunscreen" },
+  { label: "💧 সিরাম", url: "/products?category=Serum" },
+  { label: "💇‍♀️ হেয়ার কেয়ার", url: "/products?category=Shampoo" },
+  { label: "🎁 কম্বো অফার", url: "/combo" },
 ];
 
 export default function BannerManager({ siteSettings, onUpdateSettings }) {
@@ -170,14 +169,43 @@ export default function BannerManager({ siteSettings, onUpdateSettings }) {
     });
   };
 
-  // Delete slide
-  const deleteSlide = (index) => {
+  // Delete slide and persist immediately to database
+  const deleteSlide = async (index) => {
     if (!window.confirm(`আপনি কি নিশ্চিত ব্যানার #${index + 1} মুছে ফেলতে চান?`)) return;
-    setSlides((prev) => prev.filter((_, idx) => idx !== index));
-    setMessage({
-      type: "info",
-      text: "🗑️ ব্যানার সরানো হয়েছে। পরিবর্তন স্থায়ী করতে 'সমস্ত ব্যানার সেভ করুন'-এ চাপ দিন।",
-    });
+    const nextSlides = slides.filter((_, idx) => idx !== index);
+    setSlides(nextSlides);
+    setIsSaving(true);
+    setMessage({ type: "info", text: "⏳ ব্যানার মুছে ফেলা হচ্ছে এবং লাইভ সাইট আপডেট হচ্ছে..." });
+
+    try {
+      const payloadSlides = nextSlides
+        .filter((s) => s.image && s.image.trim())
+        .map((s) => ({
+          image: s.image.trim(),
+          title: s.title || "Special Offer",
+          buttonLink: s.buttonLink || "/products",
+          buttonText: "Shop Now",
+        }));
+
+      const res = await fetch(`${API_BASE_URL}/api/settings`, {
+        method: "PUT",
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ promoSlides: payloadSlides }),
+      });
+
+      const updated = await res.json();
+      if (!res.ok) throw new Error(updated.message || "Failed to delete banner");
+
+      if (onUpdateSettings) onUpdateSettings(updated);
+      setMessage({
+        type: "success",
+        text: "✅ ব্যানার সফলভাবে ডিলিট হয়েছে এবং লাইভ ওয়েবসাইট থেকে সরানো হয়েছে!",
+      });
+    } catch (error) {
+      setMessage({ type: "error", text: `❌ ডিলিট সেভ ব্যর্থ: ${error.message}` });
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   // Save all slides to database
@@ -396,7 +424,7 @@ export default function BannerManager({ siteSettings, onUpdateSettings }) {
           </h4>
           <p style={{ margin: "0 auto 18px", fontSize: "13px", color: "#64748b", maxWidth: "600px", lineHeight: 1.5 }}>
             মোবাইল গ্যালারি বা কম্পিউটার থেকে সরাসরি সিলেক্ট করুন। <br />
-            <strong>💡 সুপারিশকৃত রেজোলিউশন:</strong> 1440 × 600 px (16:6.6 অনুপাত) — সাইজ ৫MB-র মধ্যে
+            <strong>💡 সুপারিশকৃত রেজোলিউশন:</strong> 1024 × 426 px বা 1920 × 800 px (2.4:1 ওয়াইড অনুপাত) — সাইজ ৫MB-র মধ্যে
           </p>
 
           <input
@@ -537,8 +565,25 @@ export default function BannerManager({ siteSettings, onUpdateSettings }) {
               কোনো কাস্টম ব্যানার আপলোড করা নেই
             </h4>
             <p style={{ margin: "0 0 16px", fontSize: "13px" }}>
-              উপরে <strong>"📁 ছবি সিলেক্ট করে আপলোড করুন"</strong> বাটনে চাপ দিয়ে আপনার ব্যানার ছবি যোগ করুন।
+              উপরে <strong>&quot;📁 ছবি সিলেক্ট করে আপলোড করুন&quot;</strong> বাটনে চাপ দিয়ে আপনার ব্যানার ছবি যোগ করুন। আর সব ব্যানার মুছে ফেলতে চাইলে নিচের সেভ বাটনে চাপ দিন।
             </p>
+            <button
+              type="button"
+              onClick={saveAllBanners}
+              disabled={isSaving || isUploading}
+              style={{
+                background: "#0f172a",
+                color: "#ffffff",
+                border: "none",
+                padding: "10px 22px",
+                borderRadius: "10px",
+                fontWeight: 800,
+                fontSize: "13px",
+                cursor: isSaving || isUploading ? "wait" : "pointer",
+              }}
+            >
+              {isSaving ? "⏳ সেভ হচ্ছে..." : "💾 খালি অবস্থা সেভ করুন (সব ব্যানার লুকান)"}
+            </button>
           </div>
         ) : (
           /* List of Banners */

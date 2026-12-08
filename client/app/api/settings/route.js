@@ -16,36 +16,7 @@ const DEFAULT_SETTINGS = {
   freeDeliveryThreshold: 1999,
   freeDeliveryThresholdDhaka: 1999,
   freeDeliveryThresholdOutside: 2999,
-  promoSlides: [
-    {
-      id: "banner-1111-swiss-beauty-pro",
-      title: "Swiss Beauty 11.11 Mega Sale - Up to 70% OFF",
-      image: "https://res.cloudinary.com/dlgubaefs/image/upload/v1793650036/liora_store/banners/qii0c7gsgixdcqx5gj7g.webp",
-      buttonLink: "/brands/swiss-beauty",
-      buttonText: "Shop Swiss Beauty",
-    },
-    {
-      id: "banner-1111-beauty-glazed-pro",
-      title: "Beauty Glazed 11.11 Color Mania - Up to 65% OFF",
-      image: "https://res.cloudinary.com/dlgubaefs/image/upload/v1793650037/liora_store/banners/p1fonohzgobksm55r101.webp",
-      buttonLink: "/brands/beauty-glazed",
-      buttonText: "Shop Beauty Glazed",
-    },
-    {
-      id: "banner-1111-k-beauty-fest",
-      title: "11.11 K-Beauty Festival - Korean Glass Skin Up to 50% OFF",
-      image: "https://res.cloudinary.com/dlgubaefs/image/upload/v1793647405/liora_store/banners/embskiwgane2zn7wjwaz.webp",
-      buttonLink: "/products?category=K-Beauty",
-      buttonText: "Grab K-Beauty Deals",
-    },
-    {
-      id: "banner-1111-beauty-saga",
-      title: "11.11 Beauty Saga - Tresemme & Hair Care Up to 45% OFF",
-      image: "https://res.cloudinary.com/dlgubaefs/image/upload/v1793647404/liora_store/banners/rhyy1m9sbuhbmhdywstn.webp",
-      buttonLink: "/products?category=Hair+Care",
-      buttonText: "Shop Hair Care",
-    },
-  ],
+  promoSlides: [],
   flashTitle: "Limited Time Special Offer",
   flashSubtitle: "Grab selected trending beauty & wear items before the timer runs out.",
   flashButtonText: "Shop Flash Sale",
@@ -64,7 +35,7 @@ export async function GET() {
     }
     return NextResponse.json(settings, {
       headers: {
-        "Cache-Control": "public, s-maxage=300, stale-while-revalidate=1800",
+        "Cache-Control": "public, s-maxage=15, stale-while-revalidate=60",
       },
     });
   } catch {

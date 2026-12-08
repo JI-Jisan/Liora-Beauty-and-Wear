@@ -4,75 +4,26 @@ import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import Link from "next/link";
 import { getImageUrl } from "@/lib/api";
 
-const DEFAULT_CAMPAIGN_BANNERS = [
-  {
-    id: "banner-asol-utsob",
-    title: "LIORA আসল উৎসব ২০২৬ - নকল নয়, শুধুই আসলের নিশ্চয়তা!",
-    image: "/banners/liora-asol-utsob.jpg",
-    link: "/products",
-    badge: "✨ আসল উৎসব ২০২৬",
-  },
-  {
-    id: "banner-winter-combo",
-    title: "শীতের আসল যত্ন - আসল শীতের কম্বো (SAVE ৳500+)",
-    image: "/banners/liora-winter-combo.jpg",
-    link: "/combo",
-    badge: "❄️ WINTER COMBO",
-  },
-  {
-    id: "banner-kbeauty-glass-skin",
-    title: "K-Beauty Glass Skin - ১০০% কোরিয়ান অরিজিনাল স্কিনকেয়ার",
-    image: "/banners/liora-kbeauty-glass-skin.jpg",
-    link: "/products?search=Korean",
-    badge: "🌸 K-BEAUTY GLASS SKIN",
-  },
-  {
-    id: "banner-budget-store",
-    title: "আসল বাজেট স্টোর - ৪৯৯ টাকার নিচে খাঁটি বিউটি কালেকশন",
-    image: "/banners/liora-budget-store.jpg",
-    link: "/products?maxPrice=499",
-    badge: "⚡ UNDER ৳499 STORE",
-  },
-];
-
 export default function PromoBanner({ promoSlides = [] }) {
   const [currentSlide, setCurrentSlide] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const touchStartX = useRef(0);
   const touchEndX = useRef(0);
 
-  // Compile active banners:
-  // Prioritize active clean campaign banners (or custom admin slides if valid & modern)
+  // Strictly use admin-managed banners from database (no hardcoded fallback)
   const banners = useMemo(() => {
-    if (Array.isArray(promoSlides) && promoSlides.length > 0) {
-      const validSlides = promoSlides
-        .filter(
-          (s) =>
-            s &&
-            s.image &&
-            typeof s.image === "string" &&
-            s.image.trim() &&
-            !s.image.includes("1111") &&
-            !s.image.includes("haircare-promo") &&
-            !s.image.includes("swiss-beauty-promo") &&
-            !s.image.includes("k-beauty-promo") &&
-            !String(s.title || "").includes("11.11") &&
-            !String(s.id || "").includes("1111")
-        )
-        .map((s, idx) => ({
-          id: s._id || s.id || `admin-banner-${idx}`,
-          title: s.title || "LIORA Campaign",
-          image: getImageUrl(s.image),
-          link: s.buttonLink || s.link || "/products",
-        }));
-
-      if (validSlides.length > 0) {
-        return validSlides;
-      }
+    if (!Array.isArray(promoSlides) || promoSlides.length === 0) {
+      return [];
     }
 
-    // Default to the 4 official LIORA clean studio campaign banners
-    return DEFAULT_CAMPAIGN_BANNERS;
+    return promoSlides
+      .filter((s) => s && typeof s.image === "string" && s.image.trim().length > 0)
+      .map((s, idx) => ({
+        id: s._id || s.id || `admin-banner-${idx}`,
+        title: s.title || "LIORA Campaign",
+        image: getImageUrl(s.image.trim()),
+        link: s.buttonLink || s.link || "/products",
+      }));
   }, [promoSlides]);
 
   const total = banners.length;
@@ -93,7 +44,11 @@ export default function PromoBanner({ promoSlides = [] }) {
       nextSlide();
     }, 4500);
 
-    return () => clearInterval(timer);
+    if (total === 0) {
+    return null;
+  }
+
+  return () => clearInterval(timer);
   }, [total, isPaused, nextSlide]);
 
   // Safeguard index
@@ -124,6 +79,10 @@ export default function PromoBanner({ promoSlides = [] }) {
     touchStartX.current = 0;
     touchEndX.current = 0;
   };
+
+  if (total === 0) {
+    return null;
+  }
 
   return (
     <section
