@@ -16,6 +16,7 @@ export default function LayoutChrome({ children }: { children: React.ReactNode }
       <>
         {children}
         <SkinoraWidget />
+        <OrpitaSalesAgent />
       </>
     );
   }

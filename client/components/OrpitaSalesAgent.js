@@ -3,22 +3,26 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { useCart } from "@/context/CartContext";
+import { useAuth } from "@/components/AuthProvider";
 import { getImageUrl } from "@/lib/api";
 
 const CALL_LIMIT_SECONDS = 240; // 4:00 minutes max per call
 const GREETING_TEXT =
-  "হ্যালো! আমি লিওরা বিউটি অ্যান্ড ওয়্যার থেকে অর্পিতা বলছি। আপনার স্কিনকেয়ার বা মেকআপের জন্য কী খুঁজছেন বলুন?";
+  "হ্যালো! আমি লিওরা বিউটি অ্যান্ড ওয়্যার থেকে অর্পিতা বলছি। আপনার ত্বক বা চুলের কী সমস্যা হচ্ছে, অথবা কোন প্রোডাক্ট খুঁজছেন আমাকে বলুন?";
 
 const QUICK_VOICE_CHIPS = [
-  "শীতের সেরা ময়েশ্চারাইজার কোনটা?",
+  "মুখে ব্রণ ও দাগ হচ্ছে কী করব?",
+  "শীতের ড্রাই স্কিনের ময়েশ্চারাইজার",
   "ভালো সানস্ক্রিন দেখান",
-  "ডেলিভারি চার্জ কত?",
 ];
 
 export default function OrpitaSalesAgent() {
   const router = useRouter();
   const pathname = usePathname() || "/";
   const { addToCart } = useCart();
+  const { isAdmin, role } = useAuth();
+
+  const [hasMounted, setHasMounted] = useState(false);
 
   // Call lifecycle: "idle" | "calling" | "active"
   const [callPhase, setCallPhase] = useState("idle");
@@ -28,7 +32,7 @@ export default function OrpitaSalesAgent() {
   const [isMinimized, setIsMinimized] = useState(false);
   const [showBubble, setShowBubble] = useState(true);
   const [isMuted, setIsMuted] = useState(false);
-  const [showTextInput, setShowTextInput] = useState(false);
+  const [micLang, setMicLang] = useState("bn-BD"); // "bn-BD" | "en-US"
   const [typedText, setTypedText] = useState("");
 
   // Dialogue & Co-browsing state
@@ -37,7 +41,6 @@ export default function OrpitaSalesAgent() {
   const [history, setHistory] = useState([]);
   const [activeProduct, setActiveProduct] = useState(null);
   const [lastProducts, setLastProducts] = useState([]);
-  const [speechSupported, setSpeechSupported] = useState(true);
 
   // Lip-sync & blink animation states
   const [mouthFrame, setMouthFrame] = useState(0);
@@ -46,6 +49,7 @@ export default function OrpitaSalesAgent() {
   // Mutable refs for async audio/recognition callbacks
   const callPhaseRef = useRef("idle");
   const isMutedRef = useRef(false);
+  const micLangRef = useRef("bn-BD");
   const agentStateRef = useRef("ringing");
   const historyRef = useRef([]);
   const activeProductRef = useRef(null);
@@ -62,12 +66,20 @@ export default function OrpitaSalesAgent() {
   const isProcessingTurnRef = useRef(false);
 
   useEffect(() => {
+    setHasMounted(true);
+  }, []);
+
+  useEffect(() => {
     callPhaseRef.current = callPhase;
   }, [callPhase]);
 
   useEffect(() => {
     isMutedRef.current = isMuted;
   }, [isMuted]);
+
+  useEffect(() => {
+    micLangRef.current = micLang;
+  }, [micLang]);
 
   useEffect(() => {
     agentStateRef.current = agentState;
@@ -88,17 +100,6 @@ export default function OrpitaSalesAgent() {
   useEffect(() => {
     pathnameRef.current = pathname;
   }, [pathname]);
-
-  // Check browser SpeechRecognition support on mount
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SR) {
-        setSpeechSupported(false);
-        setShowTextInput(true);
-      }
-    }
-  }, []);
 
   // Natural eye-blinking loop while call is open
   useEffect(() => {
@@ -122,7 +123,6 @@ export default function OrpitaSalesAgent() {
     return () => clearInterval(lipTimer);
   }, [callPhase, agentState]);
 
-  // Stop any playing ringtone
   const stopRingtone = useCallback(() => {
     if (ringIntervalRef.current) {
       clearInterval(ringIntervalRef.current);
@@ -130,7 +130,6 @@ export default function OrpitaSalesAgent() {
     }
   }, []);
 
-  // Play realistic dual-tone phone ring via Web Audio API
   const playPhoneRing = useCallback(() => {
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -177,7 +176,6 @@ export default function OrpitaSalesAgent() {
     }
   }, []);
 
-  // Stop any active speech recognition safely
   const stopRecognition = useCallback(() => {
     if (restartListenTimeoutRef.current) {
       clearTimeout(restartListenTimeoutRef.current);
@@ -200,7 +198,6 @@ export default function OrpitaSalesAgent() {
     }
   }, []);
 
-  // Stop Orpita's current audio / browser TTS immediately
   const stopAudioPlayback = useCallback(() => {
     if (audioRef.current) {
       try {
@@ -221,11 +218,9 @@ export default function OrpitaSalesAgent() {
     }
   }, []);
 
-  // Forward declaration ref for starting mic listener after speech ends
   const startListeningRef = useRef(() => {});
   const sendCustomerTurnRef = useRef(async () => {});
 
-  // Play Orpita's Bangla Female Voice (MP3 URL or data URI, with SpeechSynthesis fallback)
   const playOrpitaVoice = useCallback(
     (textToSpeak, audioSrcUrl) => {
       if (callPhaseRef.current !== "active") return;
@@ -257,7 +252,7 @@ export default function OrpitaSalesAgent() {
             window.speechSynthesis.speak(utter);
             return;
           } catch {
-            // Fall through to timed subtitle read
+            // Fall through
           }
         }
         setTimeout(onSpeechFinished, 2400);
@@ -275,7 +270,7 @@ export default function OrpitaSalesAgent() {
         const player = audioRef.current;
         player.preload = "auto";
         player.src = audioSrcUrl;
-        player.playbackRate = 1.04; // Brisk, cheerful salesgirl cadence
+        player.playbackRate = 1.04;
         player.onended = onSpeechFinished;
         player.onerror = () => fallbackBrowserSpeak();
 
@@ -290,7 +285,6 @@ export default function OrpitaSalesAgent() {
     [stopAudioPlayback, stopRecognition]
   );
 
-  // Execute Co-Browsing Website Actions (Open Product / Add to Cart + Checkout / Open Collection)
   const executeCoBrowsingAction = useCallback(
     (action, targetProduct, targetUrl) => {
       if (!action || action === "none") return;
@@ -299,7 +293,6 @@ export default function OrpitaSalesAgent() {
         router.push(`/products/${targetProduct._id}`);
       } else if (action === "checkout_product" && targetProduct?._id) {
         addToCart(targetProduct, 1);
-        // On narrow mobile screens, compact the call card after a moment so checkout inputs are unobstructed
         if (typeof window !== "undefined" && window.innerWidth <= 640) {
           setTimeout(() => {
             if (callPhaseRef.current === "active") {
@@ -320,7 +313,6 @@ export default function OrpitaSalesAgent() {
     [addToCart, router]
   );
 
-  // Send customer's spoken or typed message to /api/orpita
   const sendCustomerTurn = useCallback(
     async (rawText) => {
       const cleanMsg = String(rawText || "").trim();
@@ -344,6 +336,7 @@ export default function OrpitaSalesAgent() {
         const res = await fetch("/api/orpita", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          cache: "no-store",
           body: JSON.stringify({
             message: cleanMsg,
             history: updatedHistory,
@@ -352,6 +345,10 @@ export default function OrpitaSalesAgent() {
             currentPath: pathnameRef.current,
           }),
         });
+
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
 
         const data = await res.json();
         if (callPhaseRef.current !== "active") return;
@@ -372,21 +369,21 @@ export default function OrpitaSalesAgent() {
           { role: "assistant", text: replySpeech },
         ]);
 
-        // Perform Co-Browsing Navigation right as Orpita starts explaining!
         if (data?.action && data.action !== "none") {
           executeCoBrowsingAction(data.action, data.targetProduct, data.targetUrl);
         }
 
+        // Always prefer un-cached inline base64 MP3; append cache-buster if falling back to GET
         const audioUrl =
           data?.audioBase64 ||
-          `/api/orpita?tts=${encodeURIComponent(replySpeech.slice(0, 280))}`;
+          `/api/orpita?tts=${encodeURIComponent(replySpeech.slice(0, 280))}&cb=${Date.now()}`;
         playOrpitaVoice(replySpeech, audioUrl);
       } catch {
         if (callPhaseRef.current === "active") {
-          const errSpeech = "নেটওয়ার্ক একটু ধীর আছে, অনুগ্রহ করে আরেকবার বলুন?";
+          const errSpeech = "নেটওয়ার্ক একটু ধীর আছে, অনুগ্রহ করে আরেকবার বলুন বা নিচে লিখুন।";
           playOrpitaVoice(
             errSpeech,
-            `/api/orpita?tts=${encodeURIComponent(errSpeech)}`
+            `/api/orpita?tts=${encodeURIComponent(errSpeech)}&cb=${Date.now()}`
           );
         }
       } finally {
@@ -400,7 +397,6 @@ export default function OrpitaSalesAgent() {
     sendCustomerTurnRef.current = sendCustomerTurn;
   }, [sendCustomerTurn]);
 
-  // Start browser SpeechRecognition for continuous hands-free conversation
   const startListening = useCallback(() => {
     if (
       typeof window === "undefined" ||
@@ -413,8 +409,6 @@ export default function OrpitaSalesAgent() {
 
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) {
-      setSpeechSupported(false);
-      setShowTextInput(true);
       setAgentState("listening");
       return;
     }
@@ -426,7 +420,7 @@ export default function OrpitaSalesAgent() {
 
     try {
       const recognition = new SR();
-      recognition.lang = "bn-BD";
+      recognition.lang = micLangRef.current || "bn-BD";
       recognition.continuous = false;
       recognition.interimResults = true;
       recognition.maxAlternatives = 1;
@@ -457,7 +451,6 @@ export default function OrpitaSalesAgent() {
           latestInterimRef.current = interim.trim();
           setLiveTranscript(interim.trim());
 
-          // Safety flush if mobile browser pauses without emitting isFinal
           if (interimFlushTimeoutRef.current) {
             clearTimeout(interimFlushTimeoutRef.current);
           }
@@ -471,7 +464,7 @@ export default function OrpitaSalesAgent() {
               latestInterimRef.current = "";
               sendCustomerTurnRef.current(captured);
             }
-          }, 1600);
+          }, 1500);
         }
       };
 
@@ -479,9 +472,8 @@ export default function OrpitaSalesAgent() {
         const err = event?.error || "";
         if (err === "not-allowed" || err === "service-not-allowed") {
           setIsMuted(true);
-          setShowTextInput(true);
+          isMutedRef.current = true;
           setAgentState("muted");
-          return;
         }
       };
 
@@ -514,7 +506,7 @@ export default function OrpitaSalesAgent() {
       recognitionRef.current = recognition;
       recognition.start();
     } catch {
-      setShowTextInput(true);
+      // Text bar is always available below
     }
   }, [stopRecognition]);
 
@@ -522,7 +514,6 @@ export default function OrpitaSalesAgent() {
     startListeningRef.current = startListening;
   }, [startListening]);
 
-  // End call cleanly and release mic + audio
   const endCall = useCallback(() => {
     callPhaseRef.current = "idle";
     isProcessingTurnRef.current = false;
@@ -535,7 +526,6 @@ export default function OrpitaSalesAgent() {
     setLiveTranscript("");
   }, [stopAudioPlayback, stopRecognition, stopRingtone]);
 
-  // 4-minute Call Countdown Timer (3:59 -> 0:00)
   useEffect(() => {
     if (callPhase !== "active") return;
 
@@ -553,7 +543,6 @@ export default function OrpitaSalesAgent() {
     return () => clearInterval(timer);
   }, [callPhase, endCall]);
 
-  // Cleanup on unmount
   useEffect(() => {
     return () => {
       stopRingtone();
@@ -562,11 +551,29 @@ export default function OrpitaSalesAgent() {
     };
   }, [stopAudioPlayback, stopRecognition, stopRingtone]);
 
-  // Start Call when customer clicks Orpita launcher
-  const startCall = () => {
+  // ── STRICT ADMIN-ONLY ACCESS RESTRICTION ──
+  // Orpita is strictly visible ONLY to logged-in Admins (both on /admin and storefront).
+  // Regular customers cannot see or invoke Orpita.
+  const isUserAdmin =
+    hasMounted &&
+    (isAdmin ||
+      role === "admin" ||
+      (pathname.startsWith("/admin") && pathname !== "/admin/login") ||
+      (typeof window !== "undefined" &&
+        (localStorage.getItem("jt_user_role") === "admin" ||
+          localStorage.getItem("jt_admin_logged_in") === "true" ||
+          Boolean(localStorage.getItem("jt_admin_token")))));
+
+  if (!isUserAdmin || pathname.startsWith("/invoice")) {
+    return null;
+  }
+
+  // Start Call when Admin clicks Orpita launcher
+  const startCall = async () => {
     setShowBubble(false);
     setIsMinimized(false);
     setIsMuted(false);
+    isMutedRef.current = false;
     setSecondsLeft(CALL_LIMIT_SECONDS);
     setHistory([{ role: "assistant", text: GREETING_TEXT }]);
     setSubtitle(GREETING_TEXT);
@@ -575,26 +582,49 @@ export default function OrpitaSalesAgent() {
     callPhaseRef.current = "calling";
     setAgentState("ringing");
 
-    // Pre-unlock HTML5 Audio element during user gesture
+    // Pre-unlock HTML5 Audio & Mic permission during direct click gesture
     if (!audioRef.current && typeof window !== "undefined") {
       audioRef.current = new Audio();
+    }
+    if (typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
+      navigator.mediaDevices
+        .getUserMedia({ audio: true })
+        .then((stream) => {
+          stream.getTracks().forEach((t) => t.stop());
+        })
+        .catch(() => {
+          // User denied mic; text box remains ready
+        });
     }
 
     playPhoneRing();
 
-    // Auto-pickup after 1.25s realistic ring!
-    setTimeout(() => {
+    // Fetch un-cached greeting MP3 via POST in parallel with phone ring
+    const greetingPromise = fetch("/api/orpita", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
+      body: JSON.stringify({ isGreeting: true }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null);
+
+    setTimeout(async () => {
       if (callPhaseRef.current !== "calling") return;
+      const greetData = await greetingPromise;
+      if (callPhaseRef.current !== "calling") return;
+
       stopRingtone();
       setCallPhase("active");
       callPhaseRef.current = "active";
 
-      const cachedGreetingUrl = `/api/orpita?tts=${encodeURIComponent(GREETING_TEXT)}`;
-      playOrpitaVoice(GREETING_TEXT, cachedGreetingUrl);
-    }, 1250);
+      const greetAudio =
+        greetData?.audioBase64 ||
+        `/api/orpita?tts=${encodeURIComponent(GREETING_TEXT)}&cb=${Date.now()}`;
+      playOrpitaVoice(GREETING_TEXT, greetAudio);
+    }, 1150);
   };
 
-  // Interrupt Orpita ("Stop talking") so customer can speak immediately
   const handleInterruptSpeech = () => {
     stopAudioPlayback();
     if (isMuted) {
@@ -604,7 +634,6 @@ export default function OrpitaSalesAgent() {
     setTimeout(() => startListeningRef.current(), 120);
   };
 
-  // Toggle Microphone Mute
   const handleToggleMute = () => {
     if (isMuted) {
       setIsMuted(false);
@@ -622,9 +651,19 @@ export default function OrpitaSalesAgent() {
     }
   };
 
+  const handleToggleMicLang = () => {
+    const next = micLang === "bn-BD" ? "en-US" : "bn-BD";
+    setMicLang(next);
+    micLangRef.current = next;
+    if (callPhaseRef.current === "active" && agentStateRef.current === "listening") {
+      stopRecognition();
+      setTimeout(() => startListeningRef.current(), 150);
+    }
+  };
+
   const handleTextSubmit = (e) => {
     e.preventDefault();
-    if (!typedText.trim()) return;
+    if (!typedText.trim() || agentState === "thinking") return;
     const msg = typedText.trim();
     setTypedText("");
     sendCustomerTurn(msg);
@@ -636,12 +675,7 @@ export default function OrpitaSalesAgent() {
     return `${m}:${s < 10 ? "0" : ""}${s}`;
   };
 
-  // Don't render on printable invoice routes
-  if (pathname.startsWith("/invoice")) {
-    return null;
-  }
-
-  const isCheckoutPage = pathname === "/checkout";
+  const isCheckoutOrAdmin = pathname === "/checkout" || pathname.startsWith("/admin");
 
   const statusLabel =
     callPhase === "calling"
@@ -649,21 +683,21 @@ export default function OrpitaSalesAgent() {
       : agentState === "speaking"
       ? "Speaking..."
       : agentState === "thinking"
-      ? "Checking stock..."
+      ? "Solving & checking stock..."
       : agentState === "muted"
       ? "Mic muted"
       : "Listening...";
 
   return (
     <>
-      {/* ── 1. IDLE FLOATING BEAUTY ADVISOR LAUNCHER (BOTTOM-RIGHT) ── */}
+      {/* ── 1. IDLE FLOATING BEAUTY ADVISOR LAUNCHER (ADMIN ONLY) ── */}
       {callPhase === "idle" && (
         <div
           className={`liora-orpita-launcher-wrap ${
-            isCheckoutPage ? "on-checkout" : ""
+            isCheckoutOrAdmin ? "on-checkout" : ""
           }`}
         >
-          {showBubble && !isCheckoutPage && (
+          {showBubble && pathname !== "/checkout" && (
             <div className="liora-orpita-callout" role="status">
               <button
                 type="button"
@@ -677,10 +711,22 @@ export default function OrpitaSalesAgent() {
                 ×
               </button>
               <div onClick={startCall} style={{ cursor: "pointer" }}>
-                স্কিনকেয়ার, শেড, দাম বা ডেলিভারি — সব প্রশ্নের উত্তর এক কলেই!{" "}
-                <strong style={{ color: "#be123c", textDecoration: "underline" }}>
-                  কল করুন
-                </strong>
+                <span
+                  style={{
+                    display: "inline-block",
+                    background: "#ffe4e6",
+                    color: "#9f1239",
+                    fontSize: "9.5px",
+                    fontWeight: 800,
+                    padding: "1px 6px",
+                    borderRadius: "4px",
+                    marginBottom: "3px",
+                  }}
+                >
+                  🔒 ADMIN ONLY
+                </span>
+                <br />
+                স্কিনকেয়ার সমাধান, দাম বা অর্ডার — এক কলেই অর্পিতাকে টেস্ট করুন!
               </div>
               <span className="liora-orpita-callout-tail" />
             </div>
@@ -694,7 +740,6 @@ export default function OrpitaSalesAgent() {
           >
             <span className="liora-orpita-pulse-ring" />
             <div className="liora-orpita-mini-face">
-              {/* Cute Illustrated Mini Orpita SVG */}
               <svg viewBox="0 0 80 80" width="54" height="54">
                 <defs>
                   <linearGradient id="orpitaBg" x1="0" y1="0" x2="1" y2="1">
@@ -703,36 +748,25 @@ export default function OrpitaSalesAgent() {
                   </linearGradient>
                 </defs>
                 <circle cx="40" cy="40" r="38" fill="url(#orpitaBg)" />
-                {/* Back Hair */}
                 <path
                   d="M18 44 C16 20, 64 20, 62 44 C62 58, 56 66, 40 66 C24 66, 18 58, 18 44 Z"
                   fill="#2d1b24"
                 />
-                {/* Shoulders / LIORA Burgundy Blazer */}
-                <path
-                  d="M16 74 C20 59, 60 59, 64 74 Z"
-                  fill="#be123c"
-                />
+                <path d="M16 74 C20 59, 60 59, 64 74 Z" fill="#be123c" />
                 <path d="M33 61 L40 71 L47 61 Z" fill="#fff1f2" />
-                {/* Neck & Face */}
                 <rect x="36" y="52" width="8" height="10" rx="3" fill="#f6c6ad" />
                 <ellipse cx="40" cy="39" rx="15.5" ry="17" fill="#fbd3be" />
-                {/* Front Hair Bangs */}
                 <path
                   d="M24 36 C25 22, 55 22, 56 36 C51 29, 44 27, 37 29 C31 30, 27 33, 24 36 Z"
                   fill="#2d1b24"
                 />
-                {/* Blush Cheeks */}
                 <circle cx="30.5" cy="43" r="3" fill="#fb7185" opacity="0.45" />
                 <circle cx="49.5" cy="43" r="3" fill="#fb7185" opacity="0.45" />
-                {/* Eyes */}
                 <circle cx="34" cy="38.5" r="2.1" fill="#1e1b18" />
                 <circle cx="46" cy="38.5" r="2.1" fill="#1e1b18" />
                 <circle cx="34.7" cy="37.8" r="0.7" fill="#ffffff" />
                 <circle cx="46.7" cy="37.8" r="0.7" fill="#ffffff" />
-                {/* Bindi */}
                 <circle cx="40" cy="34.2" r="1" fill="#be123c" />
-                {/* Sweet Smile */}
                 <path
                   d="M35.5 46 Q40 50 44.5 46"
                   fill="none"
@@ -740,7 +774,6 @@ export default function OrpitaSalesAgent() {
                   strokeWidth="2"
                   strokeLinecap="round"
                 />
-                {/* Headset Band & Mic */}
                 <path
                   d="M23 39 C23 21, 57 21, 57 39"
                   fill="none"
@@ -765,7 +798,7 @@ export default function OrpitaSalesAgent() {
         </div>
       )}
 
-      {/* ── 2. MINIMIZED ACTIVE CALL BAR (UNOBSTRUCTED BROWSING / CHECKOUT) ── */}
+      {/* ── 2. MINIMIZED ACTIVE CALL BAR ── */}
       {callPhase !== "idle" && isMinimized && (
         <div className="liora-orpita-minimized-bar">
           <button
@@ -806,7 +839,7 @@ export default function OrpitaSalesAgent() {
         </div>
       )}
 
-      {/* ── 3. FULL LIVE PHONE-CALL CARD (GADGET GARDEN STYLE IN LIORA BLUSH THEME) ── */}
+      {/* ── 3. FULL LIVE PHONE-CALL CARD ── */}
       {callPhase !== "idle" && !isMinimized && (
         <div className="liora-orpita-call-card" role="dialog" aria-label="LIORA AI Salesgirl Orpita">
           {/* Top Phone Call Bar */}
@@ -818,7 +851,18 @@ export default function OrpitaSalesAgent() {
               </div>
               <div>
                 <div className="liora-orpita-title">
-                  Orpita <span style={{ fontWeight: 600, opacity: 0.9 }}>• অর্পিতা</span>
+                  Orpita • অর্পিতা{" "}
+                  <span
+                    style={{
+                      fontSize: "9.5px",
+                      background: "rgba(0,0,0,0.25)",
+                      padding: "1px 6px",
+                      borderRadius: "6px",
+                      fontWeight: 700,
+                    }}
+                  >
+                    ADMIN
+                  </span>
                 </div>
                 <div className="liora-orpita-status">
                   {agentState === "listening" && callPhase === "active" && (
@@ -858,9 +902,8 @@ export default function OrpitaSalesAgent() {
 
           {/* Cosmetics Boutique Stage + Animated Lip-Syncing Orpita */}
           <div className="liora-orpita-stage">
-            {/* Background Cosmetics Shelves */}
             <svg
-              viewBox="0 0 340 205"
+              viewBox="0 0 340 190"
               width="100%"
               height="100%"
               preserveAspectRatio="xMidYMid slice"
@@ -878,12 +921,10 @@ export default function OrpitaSalesAgent() {
                 </linearGradient>
               </defs>
 
-              {/* Soft Blush Boutique Wall */}
-              <rect width="340" height="205" fill="url(#boutiqueWall)" />
+              <rect width="340" height="190" fill="url(#boutiqueWall)" />
 
               {/* Left Cosmetics Shelf */}
               <rect x="14" y="40" width="84" height="5" rx="2.5" fill="#f43f5e" opacity="0.35" />
-              {/* Skincare Bottles on Left Shelf */}
               <rect x="22" y="18" width="13" height="22" rx="3" fill="#38bdf8" />
               <rect x="25" y="13" width="7" height="5" rx="1" fill="#ffffff" />
               <rect x="41" y="21" width="15" height="19" rx="4" fill="#fb7185" />
@@ -903,7 +944,6 @@ export default function OrpitaSalesAgent() {
               <rect x="310" y="18" width="10" height="22" rx="3" fill="#818cf8" />
 
               <rect x="242" y="88" width="84" height="5" rx="2.5" fill="#f43f5e" opacity="0.35" />
-              {/* Hanging OPEN Boutique Sign */}
               <line x1="284" y1="93" x2="270" y2="108" stroke="#be123c" strokeWidth="1.3" />
               <line x1="284" y1="93" x2="298" y2="108" stroke="#be123c" strokeWidth="1.3" />
               <rect x="260" y="108" width="48" height="20" rx="5" fill="#be123c" />
@@ -919,19 +959,18 @@ export default function OrpitaSalesAgent() {
                 OPEN
               </text>
 
-              {/* Center LIORA Brand Emblem on Wall */}
               <rect
                 x="118"
-                y="10"
+                y="8"
                 width="104"
-                height="20"
-                rx="10"
+                height="19"
+                rx="9.5"
                 fill="#ffffff"
-                opacity="0.82"
+                opacity="0.84"
               />
               <text
                 x="170"
-                y="23.5"
+                y="21"
                 textAnchor="middle"
                 fill="#9f1239"
                 fontSize="9.5"
@@ -941,36 +980,28 @@ export default function OrpitaSalesAgent() {
                 LIORA BEAUTY
               </text>
 
-              {/* ── ANIMATED ORPITA CHARACTER ── */}
+              {/* Animated Orpita Character */}
               <g
                 className={
                   agentState === "speaking" ? "liora-orpita-char-speaking" : "liora-orpita-char-idle"
                 }
               >
-                {/* Long Flowing Dark Hair Behind Shoulders */}
                 <path
-                  d="M132 95 C128 48, 212 48, 208 95 C209 124, 200 144, 170 144 C140 144, 131 124, 132 95 Z"
+                  d="M132 90 C128 43, 212 43, 208 90 C209 119, 200 139, 170 139 C140 139, 131 119, 132 90 Z"
                   fill="#23141c"
                 />
-
-                {/* Neck */}
-                <rect x="162" y="114" width="16" height="20" rx="6" fill="#f3c1a8" />
-
-                {/* LIORA Royal Burgundy & Blush Beauty Advisor Outfit */}
+                <rect x="162" y="109" width="16" height="20" rx="6" fill="#f3c1a8" />
                 <path
-                  d="M118 178 C123 134, 144 128, 170 128 C196 128, 217 134, 222 178 Z"
+                  d="M118 172 C123 129, 144 123, 170 123 C196 123, 217 129, 222 172 Z"
                   fill="#be123c"
                 />
-                {/* Inner Soft Pink Blouse Collar */}
-                <path d="M153 128 L170 156 L187 128 Z" fill="#fff1f2" />
-                {/* Blazer Lapels */}
-                <path d="M146 129 L170 158 L158 164 L140 138 Z" fill="#9f1239" />
-                <path d="M194 129 L170 158 L182 164 L200 138 Z" fill="#9f1239" />
+                <path d="M153 123 L170 151 L187 123 Z" fill="#fff1f2" />
+                <path d="M146 124 L170 153 L158 159 L140 133 Z" fill="#9f1239" />
+                <path d="M194 124 L170 153 L182 159 L200 133 Z" fill="#9f1239" />
 
-                {/* Gold Name Tag ("ORPITA") */}
                 <rect
                   x="182"
-                  y="148"
+                  y="143"
                   width="26"
                   height="10"
                   rx="3"
@@ -980,7 +1011,7 @@ export default function OrpitaSalesAgent() {
                 />
                 <text
                   x="195"
-                  y="155"
+                  y="150"
                   textAnchor="middle"
                   fill="#881337"
                   fontSize="5.5"
@@ -989,56 +1020,47 @@ export default function OrpitaSalesAgent() {
                   অর্পিতা
                 </text>
 
-                {/* Ears & Pearl Earrings */}
-                <circle cx="141" cy="89" r="5" fill="#f5c6ae" />
-                <circle cx="199" cy="89" r="5" fill="#f5c6ae" />
-                <circle cx="141" cy="95" r="2.2" fill="#fff1f2" stroke="#f43f5e" strokeWidth="0.7" />
-                <circle cx="199" cy="95" r="2.2" fill="#fff1f2" stroke="#f43f5e" strokeWidth="0.7" />
+                <circle cx="141" cy="84" r="5" fill="#f5c6ae" />
+                <circle cx="199" cy="84" r="5" fill="#f5c6ae" />
+                <circle cx="141" cy="90" r="2.2" fill="#fff1f2" stroke="#f43f5e" strokeWidth="0.7" />
+                <circle cx="199" cy="90" r="2.2" fill="#fff1f2" stroke="#f43f5e" strokeWidth="0.7" />
 
-                {/* Face */}
-                <ellipse cx="170" cy="86" rx="28" ry="31" fill="#fbd2bc" />
-
-                {/* Styled Front Hair & Side Swoop */}
+                <ellipse cx="170" cy="81" rx="28" ry="31" fill="#fbd2bc" />
                 <path
-                  d="M141 81 C142 53, 198 53, 199 81 C191 68, 179 64, 165 66 C153 68, 146 74, 141 81 Z"
+                  d="M141 76 C142 48, 198 48, 199 76 C191 63, 179 59, 165 61 C153 63, 146 69, 141 76 Z"
                   fill="#23141c"
                 />
 
-                {/* Soft Rose Cheek Blush */}
-                <ellipse cx="152" cy="94" rx="5.5" ry="3.4" fill="#fb7185" opacity="0.42" />
-                <ellipse cx="188" cy="94" rx="5.5" ry="3.4" fill="#fb7185" opacity="0.42" />
+                <ellipse cx="152" cy="89" rx="5.5" ry="3.4" fill="#fb7185" opacity="0.42" />
+                <ellipse cx="188" cy="89" rx="5.5" ry="3.4" fill="#fb7185" opacity="0.42" />
 
-                {/* Eyebrows */}
                 <path
-                  d="M151 77 Q158 74 164 77"
+                  d="M151 72 Q158 69 164 72"
                   fill="none"
                   stroke="#23141c"
                   strokeWidth="1.8"
                   strokeLinecap="round"
                 />
                 <path
-                  d="M176 77 Q182 74 189 77"
+                  d="M176 72 Q182 69 189 72"
                   fill="none"
                   stroke="#23141c"
                   strokeWidth="1.8"
                   strokeLinecap="round"
                 />
+                <circle cx="170" cy="73" r="1.6" fill="#be123c" />
 
-                {/* Small Burgundy Bindi */}
-                <circle cx="170" cy="78" r="1.6" fill="#be123c" />
-
-                {/* Eyes (Natural Blinking!) */}
                 {isBlinking ? (
                   <>
                     <path
-                      d="M152 85 Q158 88 164 85"
+                      d="M152 80 Q158 83 164 80"
                       fill="none"
                       stroke="#23141c"
                       strokeWidth="2"
                       strokeLinecap="round"
                     />
                     <path
-                      d="M176 85 Q182 88 188 85"
+                      d="M176 80 Q182 83 188 80"
                       fill="none"
                       stroke="#23141c"
                       strokeWidth="2"
@@ -1047,26 +1069,24 @@ export default function OrpitaSalesAgent() {
                   </>
                 ) : (
                   <>
-                    <ellipse cx="158" cy="85" rx="3.7" ry="4" fill="#1e1b18" />
-                    <ellipse cx="182" cy="85" rx="3.7" ry="4" fill="#1e1b18" />
-                    <circle cx="159.3" cy="83.6" r="1.3" fill="#ffffff" />
-                    <circle cx="183.3" cy="83.6" r="1.3" fill="#ffffff" />
+                    <ellipse cx="158" cy="80" rx="3.7" ry="4" fill="#1e1b18" />
+                    <ellipse cx="182" cy="80" rx="3.7" ry="4" fill="#1e1b18" />
+                    <circle cx="159.3" cy="78.6" r="1.3" fill="#ffffff" />
+                    <circle cx="183.3" cy="78.6" r="1.3" fill="#ffffff" />
                   </>
                 )}
 
-                {/* Delicate Nose */}
                 <path
-                  d="M170 87 Q168 93 171 94"
+                  d="M170 82 Q168 88 171 89"
                   fill="none"
                   stroke="#d99b7e"
                   strokeWidth="1.4"
                   strokeLinecap="round"
                 />
 
-                {/* Real-Time Lip-Syncing Mouth */}
                 {mouthFrame === 0 && (
                   <path
-                    d="M162 101 Q170 107 178 101"
+                    d="M162 96 Q170 102 178 96"
                     fill="none"
                     stroke="#be123c"
                     strokeWidth="2.4"
@@ -1076,7 +1096,7 @@ export default function OrpitaSalesAgent() {
                 {mouthFrame === 1 && (
                   <ellipse
                     cx="170"
-                    cy="103"
+                    cy="98"
                     rx="5.5"
                     ry="3.2"
                     fill="#9f1239"
@@ -1087,7 +1107,7 @@ export default function OrpitaSalesAgent() {
                 {mouthFrame === 2 && (
                   <ellipse
                     cx="170"
-                    cy="103.5"
+                    cy="98.5"
                     rx="7"
                     ry="5"
                     fill="#881337"
@@ -1098,7 +1118,7 @@ export default function OrpitaSalesAgent() {
                 {mouthFrame === 3 && (
                   <ellipse
                     cx="170"
-                    cy="103"
+                    cy="98"
                     rx="4.2"
                     ry="2.5"
                     fill="#9f1239"
@@ -1107,35 +1127,32 @@ export default function OrpitaSalesAgent() {
                   />
                 )}
 
-                {/* Advisor Headset & Mic Boom */}
                 <path
-                  d="M139 86 C139 49, 201 49, 201 86"
+                  d="M139 81 C139 44, 201 44, 201 81"
                   fill="none"
                   stroke="#881337"
                   strokeWidth="3.2"
                 />
-                <rect x="135" y="79" width="7" height="15" rx="3.5" fill="#e11d48" />
-                <rect x="198" y="79" width="7" height="15" rx="3.5" fill="#e11d48" />
+                <rect x="135" y="74" width="7" height="15" rx="3.5" fill="#e11d48" />
+                <rect x="198" y="74" width="7" height="15" rx="3.5" fill="#e11d48" />
                 <path
-                  d="M201 91 Q197 106 181 105"
+                  d="M201 86 Q197 101 181 100"
                   fill="none"
                   stroke="#881337"
                   strokeWidth="2.2"
                   strokeLinecap="round"
                 />
-                <circle cx="179.5" cy="105" r="2.8" fill="#be123c" />
+                <circle cx="179.5" cy="100" r="2.8" fill="#be123c" />
               </g>
 
               {/* Foreground Cosmetics Counter Desk */}
-              <rect x="0" y="172" width="340" height="33" fill="url(#counterDesk)" />
-              <line x1="0" y1="172" x2="340" y2="172" stroke="#f43f5e" strokeWidth="1.5" opacity="0.4" />
-              {/* Display Perfume & Lipstick on Counter */}
-              <rect x="26" y="154" width="14" height="18" rx="3" fill="#fda4af" stroke="#be123c" strokeWidth="1" />
-              <circle cx="33" cy="151" r="3" fill="#fbbf24" />
-              <rect x="46" y="160" width="7" height="12" rx="1.5" fill="#be123c" />
+              <rect x="0" y="162" width="340" height="28" fill="url(#counterDesk)" />
+              <line x1="0" y1="162" x2="340" y2="162" stroke="#f43f5e" strokeWidth="1.5" opacity="0.4" />
+              <rect x="26" y="144" width="14" height="18" rx="3" fill="#fda4af" stroke="#be123c" strokeWidth="1" />
+              <circle cx="33" cy="141" r="3" fill="#fbbf24" />
+              <rect x="46" y="150" width="7" height="12" rx="1.5" fill="#be123c" />
             </svg>
 
-            {/* Rolling Boutique Shutter Overlay During "Calling..." Phase */}
             {callPhase === "calling" && (
               <div className="liora-orpita-shutter">
                 <div className="liora-orpita-shutter-badge">
@@ -1151,37 +1168,54 @@ export default function OrpitaSalesAgent() {
             )}
           </div>
 
-          {/* Live Bangla Subtitle & Voice Feedback Area */}
+          {/* Live Bangla Subtitle, Product Co-Browsing & Always-Ready Input */}
           <div className="liora-orpita-dialogue-box">
             <div className="liora-orpita-subtitle-text">{subtitle}</div>
 
-            {/* Customer's Live Voice Transcript / Listening Prompt */}
             {callPhase === "active" && (
               <div className="liora-orpita-user-voice-bar">
-                {agentState === "listening" ? (
-                  <div className="liora-orpita-listening-indicator">
-                    <span className="liora-mic-pulse" />
-                    <span>
-                      {liveTranscript ? (
-                        <strong style={{ color: "#0f172a" }}>“{liveTranscript}”</strong>
-                      ) : (
-                        "বলুন, অর্পিতা শুনছেন... (যেমন: সানস্ক্রিন দেখান)"
-                      )}
-                    </span>
-                  </div>
-                ) : agentState === "thinking" ? (
-                  <div className="liora-orpita-listening-indicator">
-                    <span>✨ অর্পিতা স্টোরের আসল স্টক চেক করছেন...</span>
-                  </div>
-                ) : agentState === "muted" ? (
-                  <div className="liora-orpita-listening-indicator" style={{ color: "#dc2626" }}>
-                    <span>🔇 মাইক্রোফোন মিউট করা আছে (নিচে লিখে বা আনমিউট করে বলুন)</span>
-                  </div>
-                ) : (
-                  <div className="liora-orpita-listening-indicator" style={{ color: "#be123c" }}>
-                    <span>🔊 অর্পিতা কথা বলছেন...</span>
-                  </div>
-                )}
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "6px",
+                  }}
+                >
+                  {agentState === "listening" ? (
+                    <div className="liora-orpita-listening-indicator">
+                      <span className="liora-mic-pulse" />
+                      <span>
+                        {liveTranscript ? (
+                          <strong style={{ color: "#0f172a" }}>“{liveTranscript}”</strong>
+                        ) : (
+                          "বলুন, অর্পিতা শুনছেন..."
+                        )}
+                      </span>
+                    </div>
+                  ) : agentState === "thinking" ? (
+                    <div className="liora-orpita-listening-indicator">
+                      <span>✨ অর্পিতা সমাধান ও স্টক খুঁজছেন...</span>
+                    </div>
+                  ) : agentState === "muted" ? (
+                    <div className="liora-orpita-listening-indicator" style={{ color: "#dc2626" }}>
+                      <span>🔇 মাইক মিউট আছে (নিচে লিখে বা আনমিউট করে বলুন)</span>
+                    </div>
+                  ) : (
+                    <div className="liora-orpita-listening-indicator" style={{ color: "#be123c" }}>
+                      <span>🔊 অর্পিতা কথা বলছেন...</span>
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleToggleMicLang}
+                    className="liora-orpita-lang-pill"
+                    title="ভয়েস রিকগনিশন ভাষা বদলান (বাংলা / English)"
+                  >
+                    {micLang === "bn-BD" ? "🇧🇩 বাংলা" : "🔤 EN"}
+                  </button>
+                </div>
               </div>
             )}
 
@@ -1229,7 +1263,7 @@ export default function OrpitaSalesAgent() {
               </div>
             )}
 
-            {/* Quick Voice Suggestion Chips (1-Tap Fallback) */}
+            {/* Quick Voice Suggestion Chips */}
             {callPhase === "active" && history.length <= 2 && !activeProduct && (
               <div className="liora-orpita-quick-chips">
                 {QUICK_VOICE_CHIPS.map((chip) => (
@@ -1245,20 +1279,21 @@ export default function OrpitaSalesAgent() {
               </div>
             )}
 
-            {/* Optional Text Fallback Input */}
-            {showTextInput && callPhase === "active" && (
+            {/* Always-Visible Quick Text Input (Works even if Mic is blocked or noisy!) */}
+            {callPhase === "active" && (
               <form onSubmit={handleTextSubmit} className="liora-orpita-text-form">
                 <input
                   type="text"
                   value={typedText}
                   onChange={(e) => setTypedText(e.target.value)}
-                  placeholder="মুখে বলুন অথবা এখানে লিখুন..."
+                  placeholder="মুখে বলুন অথবা এখানে লিখুন (যেমন: মুখে ব্রণ)..."
                   className="liora-orpita-text-input"
                 />
                 <button
                   type="submit"
                   disabled={!typedText.trim() || agentState === "thinking"}
                   className="liora-orpita-text-send"
+                  aria-label="Send"
                 >
                   ➤
                 </button>
@@ -1282,19 +1317,9 @@ export default function OrpitaSalesAgent() {
                 onClick={handleToggleMute}
                 className={`liora-orpita-secondary-btn ${isMuted ? "is-muted" : ""}`}
               >
-                {isMuted ? "🎙️ আনমিউট" : "🔇 মিউট"}
+                {isMuted ? "🎙️ আনমিউট করুন" : "🔇 মাইক মিউট"}
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={() => setShowTextInput((v) => !v)}
-              className="liora-orpita-kbd-btn"
-              title="লিখে কথা বলুন"
-              aria-label="Toggle keyboard input"
-            >
-              ⌨️
-            </button>
 
             <button
               type="button"
@@ -1306,7 +1331,7 @@ export default function OrpitaSalesAgent() {
           </div>
 
           <div className="liora-orpita-privacy">
-            আপনার ভয়েস রেকর্ড করা হয় না • LIORA Live Beauty Advisor
+            🔒 Admin Testing Mode (শুধুমাত্র অ্যাডমিন দেখতে পাচ্ছেন)
           </div>
         </div>
       )}
@@ -1331,9 +1356,9 @@ export default function OrpitaSalesAgent() {
           color: #1e293b;
           border: 1.5px solid #fda4af;
           border-radius: 16px;
-          padding: 10px 24px 10px 13px;
-          font-size: 12.5px;
-          line-height: 1.45;
+          padding: 9px 24px 9px 12px;
+          font-size: 12px;
+          line-height: 1.42;
           font-weight: 600;
           box-shadow: 0 10px 28px rgba(190, 18, 60, 0.16);
           animation: orpitaFloatIn 0.35s ease-out;
@@ -1425,13 +1450,12 @@ export default function OrpitaSalesAgent() {
           box-shadow: 0 3px 8px rgba(159, 18, 57, 0.3);
         }
 
-        /* Active Call Card */
         .liora-orpita-call-card {
           position: fixed;
           right: 20px;
           bottom: 20px;
           z-index: 10002;
-          width: min(355px, calc(100vw - 24px));
+          width: min(360px, calc(100vw - 24px));
           background: #ffffff;
           border-radius: 22px;
           border: 1.5px solid #fecdd3;
@@ -1445,7 +1469,7 @@ export default function OrpitaSalesAgent() {
         .liora-orpita-header {
           background: linear-gradient(135deg, #be123c 0%, #e11d48 55%, #f43f5e 100%);
           color: #ffffff;
-          padding: 11px 13px;
+          padding: 10px 13px;
           display: flex;
           align-items: center;
           justify-content: space-between;
@@ -1473,9 +1497,12 @@ export default function OrpitaSalesAgent() {
           border: 1.5px solid #ffffff;
         }
         .liora-orpita-title {
-          font-size: 13.5px;
+          font-size: 13px;
           font-weight: 900;
           line-height: 1.15;
+          display: flex;
+          align-items: center;
+          gap: 5px;
         }
         .liora-orpita-status {
           font-size: 11px;
@@ -1484,7 +1511,7 @@ export default function OrpitaSalesAgent() {
           display: flex;
           align-items: center;
           gap: 5px;
-          margin-top: 1px;
+          margin-top: 2px;
         }
         .liora-orpita-wave-dot {
           width: 7px;
@@ -1522,22 +1549,21 @@ export default function OrpitaSalesAgent() {
           background: rgba(255, 255, 255, 0.3);
         }
 
-        /* Boutique Stage */
         .liora-orpita-stage {
           position: relative;
           width: 100%;
-          height: 192px;
+          height: 174px;
           background: #fff1f2;
           border-bottom: 1px solid #fecdd3;
           overflow: hidden;
         }
         .liora-orpita-char-idle {
           animation: orpitaBreathe 3.4s ease-in-out infinite;
-          transform-origin: 170px 160px;
+          transform-origin: 170px 150px;
         }
         .liora-orpita-char-speaking {
           animation: orpitaTalkBob 0.65s ease-in-out infinite;
-          transform-origin: 170px 160px;
+          transform-origin: 170px 150px;
         }
         .liora-orpita-shutter {
           position: absolute;
@@ -1563,24 +1589,23 @@ export default function OrpitaSalesAgent() {
           box-shadow: 0 8px 24px rgba(190, 18, 60, 0.15);
         }
 
-        /* Dialogue & Co-browsing Section */
         .liora-orpita-dialogue-box {
-          padding: 11px 13px 8px;
+          padding: 10px 12px 8px;
           background: #fffafb;
           display: flex;
           flex-direction: column;
-          gap: 8px;
+          gap: 7px;
         }
         .liora-orpita-subtitle-text {
-          font-size: 13px;
-          line-height: 1.48;
+          font-size: 12.8px;
+          line-height: 1.5;
           color: #1e293b;
           font-weight: 600;
           background: #ffffff;
           border: 1px solid #ffe4e6;
           border-radius: 12px;
-          padding: 9px 11px;
-          max-height: 86px;
+          padding: 8px 11px;
+          max-height: 92px;
           overflow-y: auto;
         }
         .liora-orpita-user-voice-bar {
@@ -1593,8 +1618,21 @@ export default function OrpitaSalesAgent() {
         .liora-orpita-listening-indicator {
           display: flex;
           align-items: center;
-          gap: 7px;
+          gap: 6px;
           font-weight: 600;
+          min-width: 0;
+          flex: 1;
+        }
+        .liora-orpita-lang-pill {
+          border: 1px solid #fda4af;
+          background: #ffffff;
+          color: #9f1239;
+          font-size: 10px;
+          font-weight: 800;
+          padding: 2px 7px;
+          border-radius: 999px;
+          cursor: pointer;
+          flex-shrink: 0;
         }
         .liora-mic-pulse {
           width: 9px;
@@ -1606,7 +1644,6 @@ export default function OrpitaSalesAgent() {
           animation: orpitaMicPulse 1.3s infinite;
         }
 
-        /* Active Product Chip */
         .liora-orpita-product-chip {
           display: flex;
           align-items: center;
@@ -1667,7 +1704,6 @@ export default function OrpitaSalesAgent() {
           cursor: pointer;
         }
 
-        /* Quick Chips & Text Fallback */
         .liora-orpita-quick-chips {
           display: flex;
           flex-wrap: wrap;
@@ -1677,9 +1713,9 @@ export default function OrpitaSalesAgent() {
           border: 1px solid #fecdd3;
           background: #ffffff;
           color: #9f1239;
-          font-size: 11px;
+          font-size: 10.8px;
           font-weight: 700;
-          padding: 4px 9px;
+          padding: 4px 8px;
           border-radius: 999px;
           cursor: pointer;
         }
@@ -1694,30 +1730,36 @@ export default function OrpitaSalesAgent() {
           flex: 1;
           border: 1.5px solid #fda4af;
           border-radius: 999px;
-          padding: 6px 12px;
+          padding: 7px 12px;
           font-size: 12px;
           outline: none;
           color: #0f172a;
           background: #ffffff;
         }
+        .liora-orpita-text-input:focus {
+          border-color: #e11d48;
+        }
         .liora-orpita-text-send {
-          width: 32px;
-          height: 32px;
+          width: 34px;
+          height: 34px;
           border-radius: 50%;
           border: none;
-          background: #e11d48;
+          background: linear-gradient(135deg, #e11d48, #be123c);
           color: #ffffff;
           font-size: 13px;
           cursor: pointer;
           flex-shrink: 0;
         }
+        .liora-orpita-text-send:disabled {
+          background: #cbd5e1;
+          cursor: not-allowed;
+        }
 
-        /* Controls Footer */
         .liora-orpita-controls {
           display: flex;
           align-items: center;
           gap: 7px;
-          padding: 8px 13px 6px;
+          padding: 7px 12px 5px;
           background: #ffffff;
           border-top: 1px solid #ffe4e6;
         }
@@ -1737,18 +1779,6 @@ export default function OrpitaSalesAgent() {
           border-color: #fca5a5;
           color: #dc2626;
         }
-        .liora-orpita-kbd-btn {
-          width: 36px;
-          height: 36px;
-          border-radius: 10px;
-          border: 1.5px solid #e2e8f0;
-          background: #f8fafc;
-          cursor: pointer;
-          font-size: 15px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-        }
         .liora-orpita-end-btn {
           flex: 1;
           border: none;
@@ -1764,12 +1794,12 @@ export default function OrpitaSalesAgent() {
         .liora-orpita-privacy {
           text-align: center;
           font-size: 10px;
-          color: #94a3b8;
-          padding: 0 12px 9px;
+          color: #9f1239;
+          font-weight: 700;
+          padding: 0 12px 8px;
           background: #ffffff;
         }
 
-        /* Minimized Bar */
         .liora-orpita-minimized-bar {
           position: fixed;
           right: 16px;
@@ -1894,8 +1924,8 @@ export default function OrpitaSalesAgent() {
           }
           .liora-orpita-callout {
             max-width: 190px;
-            font-size: 11.5px;
-            padding: 8px 20px 8px 11px;
+            font-size: 11px;
+            padding: 8px 20px 8px 10px;
           }
           .liora-orpita-avatar-btn {
             width: 56px;
@@ -1912,7 +1942,7 @@ export default function OrpitaSalesAgent() {
             max-width: 350px;
           }
           .liora-orpita-stage {
-            height: 170px;
+            height: 158px;
           }
         }
       `}</style>
