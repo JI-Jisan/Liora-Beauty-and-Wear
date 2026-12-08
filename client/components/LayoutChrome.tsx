@@ -4,6 +4,7 @@ import Footer from "@/components/Footer";
 import MobileBottomNav from "@/components/MobileBottomNav";
 import WhatsAppButton from "@/components/WhatsAppButton";
 import SkinoraWidget from "@/components/SkinoraWidget";
+import OrpitaSalesAgent from "@/components/OrpitaSalesAgent";
 
 export default function LayoutChrome({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() || '';
@@ -25,6 +26,7 @@ export default function LayoutChrome({ children }: { children: React.ReactNode }
       <Footer />
       {!isCheckout && <WhatsAppButton />}
       {!isCheckout && <SkinoraWidget />}
+      <OrpitaSalesAgent />
       <MobileBottomNav />
     </>
   );

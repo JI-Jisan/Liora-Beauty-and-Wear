@@ -690,7 +690,7 @@ export default function SkinoraWidget() {
       <style jsx global>{`
         .jt-skinora-float {
           position: fixed;
-          bottom: 84px;
+          bottom: 164px;
           right: 20px;
           z-index: 9991;
         }
@@ -748,7 +748,7 @@ export default function SkinoraWidget() {
         }
         @media (max-width: 768px) {
           .jt-skinora-float {
-            bottom: calc(72px + env(safe-area-inset-bottom, 8px));
+            bottom: calc(146px + env(safe-area-inset-bottom, 8px));
             right: 16px;
             left: auto;
           }

@@ -48,6 +48,29 @@ export default function CheckoutPage() {
   const [district, setDistrict] = useState("Dhaka");
   const [thana, setThana] = useState("");
   const [deliveryType, setDeliveryType] = useState("standard"); // "standard" or "urgent"
+  const [orpitaHighlight, setOrpitaHighlight] = useState(false);
+
+  useEffect(() => {
+    const activateGuide = () => {
+      setOrpitaHighlight(true);
+      setTimeout(() => {
+        const el = document.getElementById("liora-checkout-delivery-form");
+        if (el) {
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+          const nameInput = el.querySelector('input[name="customerName"]');
+          if (nameInput) nameInput.focus({ preventScroll: true });
+        }
+      }, 220);
+    };
+
+    if (typeof window !== "undefined") {
+      if (window.location.search.includes("orpitaGuide=1")) {
+        activateGuide();
+      }
+      window.addEventListener("orpitaHighlightCheckout", activateGuide);
+      return () => window.removeEventListener("orpitaHighlightCheckout", activateGuide);
+    }
+  }, []);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -1277,7 +1300,42 @@ export default function CheckoutPage() {
                 </div>
               </div>
 
-              <div className="jt-checkout-right">
+              <div
+                id="liora-checkout-delivery-form"
+                className="jt-checkout-right"
+                style={
+                  orpitaHighlight
+                    ? {
+                        border: "2.5px solid #e11d48",
+                        boxShadow: "0 0 0 6px rgba(225, 29, 72, 0.14), 0 14px 32px rgba(190, 18, 60, 0.16)",
+                        borderRadius: "16px",
+                        transition: "all 0.35s ease",
+                      }
+                    : undefined
+                }
+              >
+                {orpitaHighlight && (
+                  <div
+                    style={{
+                      background: "linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%)",
+                      border: "1.5px solid #fda4af",
+                      borderRadius: "10px",
+                      padding: "10px 12px",
+                      marginBottom: "12px",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "8px",
+                      fontSize: "12.5px",
+                      fontWeight: "700",
+                      color: "#9f1239",
+                    }}
+                  >
+                    <span style={{ fontSize: "16px" }}>👩‍💼</span>
+                    <span>
+                      অর্পিতা প্রোডাক্টটি কার্টে যোগ করেছেন! নিচে আপনার নাম, মোবাইল নম্বর ও ঠিকানা লিখে অর্ডার কনফার্ম করুন।
+                    </span>
+                  </div>
+                )}
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px", flexWrap: "wrap", gap: "8px" }}>
                   <div>
                     <h3 style={{ margin: 0 }}>
