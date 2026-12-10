@@ -84,52 +84,91 @@ export default function AdminOrders({ onOrderUpdated }) {
   const [productSearchResults, setProductSearchResults] = useState([]);
   const [searchingProducts, setSearchingProducts] = useState(false);
 
-  // 🚚 Steadfast Courier Integration States
-  const [steadfastBalance, setSteadfastBalance] = useState(null);
-  const [loadingSteadfastBalance, setLoadingSteadfastBalance] = useState(false);
-  const [sendingSteadfastId, setSendingSteadfastId] = useState(null);
-  const [steadfastModalOrder, setSteadfastModalOrder] = useState(null);
-  const [steadfastForm, setSteadfastForm] = useState({ codAmount: "", note: "" });
+  // 🐆 Pathao Courier Integration States (Single + Bulk Auto-Routing)
+  const [sendingPathaoId, setSendingPathaoId] = useState(null);
+  const [sendingPathaoBulk, setSendingPathaoBulk] = useState(false);
+  const [syncingPathaoId, setSyncingPathaoId] = useState(null);
+  const [selectedPathaoIds, setSelectedPathaoIds] = useState([]);
+  const [pathaoModalOrder, setPathaoModalOrder] = useState(null);
+  const [pathaoCities, setPathaoCities] = useState([]);
+  const [pathaoZones, setPathaoZones] = useState([]);
+  const [pathaoForm, setPathaoForm] = useState({
+    codAmount: "",
+    note: "",
+    itemWeight: "0.5",
+    deliveryType: "48",
+    cityId: "",
+    zoneId: "",
+  });
 
-  const fetchSteadfastBalance = async () => {
+  const isOrderDispatched = (ord) =>
+    Boolean(
+      ord?.courierDetails?.consignmentId ||
+        ord?.courierDetails?.trackingCode ||
+        ord?.courierDetails?.courierStatus === "bulk_queued"
+    );
+
+  const loadPathaoCities = async () => {
+    if (pathaoCities.length > 0) return;
     try {
-      setLoadingSteadfastBalance(true);
-      const res = await fetch("/api/admin/courier/steadfast/balance", {
+      const res = await fetch("/api/admin/courier/pathao/locations", {
         headers: getAuthHeaders(),
       });
       const data = await res.json();
-      if (res.ok && data.success) {
-        setSteadfastBalance(data.currentBalance);
+      if (res.ok && Array.isArray(data.cities)) {
+        setPathaoCities(data.cities);
       }
-    } catch (err) {
-      console.debug("Steadfast balance fetch skipped:", err);
-    } finally {
-      setLoadingSteadfastBalance(false);
+    } catch {
+      // optional dropdown helper
     }
   };
 
-  const handleOpenSteadfastModal = (order) => {
+  const loadPathaoZonesForCity = async (cid) => {
+    if (!cid) {
+      setPathaoZones([]);
+      return;
+    }
+    try {
+      const res = await fetch(`/api/admin/courier/pathao/locations?cityId=${cid}`, {
+        headers: getAuthHeaders(),
+      });
+      const data = await res.json();
+      if (res.ok && Array.isArray(data.zones)) {
+        setPathaoZones(data.zones);
+      }
+    } catch {
+      setPathaoZones([]);
+    }
+  };
+
+  const handleOpenPathaoModal = (order) => {
     let cod = order.total;
     if (order.orderType === "reseller" && order.resellerDetails?.customerCodAmount > 0) {
       cod = order.resellerDetails.customerCodAmount;
     }
-    setSteadfastModalOrder(order);
-    setSteadfastForm({
+    setPathaoModalOrder(order);
+    setPathaoZones([]);
+    setPathaoForm({
       codAmount: String(cod || 0),
-      note: order.note || "LIORA Authentic Beauty & Wear",
+      note: order.note || "LIORA Authentic Beauty & Wear - Call before delivery",
+      itemWeight: "0.5",
+      deliveryType: "48",
+      cityId: "",
+      zoneId: "",
     });
+    loadPathaoCities();
   };
 
-  const handleConfirmSteadfastSend = async (e) => {
+  const handleConfirmPathaoSend = async (e) => {
     e?.preventDefault();
-    if (!steadfastModalOrder) return;
-    const orderId = steadfastModalOrder._id;
+    if (!pathaoModalOrder) return;
+    const orderId = pathaoModalOrder._id;
 
     try {
-      setSendingSteadfastId(orderId);
+      setSendingPathaoId(orderId);
       setMessage("");
 
-      const res = await fetch("/api/admin/courier/steadfast/send", {
+      const res = await fetch("/api/admin/courier/pathao/send", {
         method: "POST",
         headers: {
           ...getAuthHeaders(),
@@ -137,14 +176,18 @@ export default function AdminOrders({ onOrderUpdated }) {
         },
         body: JSON.stringify({
           orderId,
-          overrideCod: Number(steadfastForm.codAmount),
-          note: steadfastForm.note,
+          overrideCod: Number(pathaoForm.codAmount),
+          note: pathaoForm.note,
+          itemWeight: Number(pathaoForm.itemWeight) || 0.5,
+          deliveryType: Number(pathaoForm.deliveryType) || 48,
+          cityId: pathaoForm.cityId ? Number(pathaoForm.cityId) : null,
+          zoneId: pathaoForm.zoneId ? Number(pathaoForm.zoneId) : null,
         }),
       });
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.message || "Steadfast পার্সেল বুকিং ব্যর্থ হয়েছে");
+        throw new Error(data.message || "Pathao পার্সেল বুকিং ব্যর্থ হয়েছে");
       }
 
       setOrders((prev) =>
@@ -154,27 +197,125 @@ export default function AdminOrders({ onOrderUpdated }) {
                 ...ord,
                 status: ord.status === "Pending" || ord.status === "Confirmed" ? "Shipped" : ord.status,
                 courierDetails: {
-                  courierName: "Steadfast",
+                  courierName: "Pathao",
                   consignmentId: data.consignmentId,
                   trackingCode: data.trackingCode,
-                  courierStatus: data.status,
-                  codAmount: Number(steadfastForm.codAmount),
+                  courierStatus: data.status || "Pending",
+                  codAmount: Number(pathaoForm.codAmount),
                   dispatchedAt: new Date(),
                 },
               }
             : ord
         )
       );
+      setSelectedPathaoIds((prev) => prev.filter((id) => id !== orderId));
 
-      setMessage(`🎉 অর্ডার #${steadfastModalOrder.orderNumber || orderId} সরাসরি Steadfast-এ বুকিং সম্পন্ন! ট্র্যাকিং কোড: ${data.trackingCode}`);
-      setSteadfastModalOrder(null);
-      fetchSteadfastBalance();
+      setMessage(
+        `🐆 অর্ডার #${pathaoModalOrder.orderNumber || orderId} সিঙ্গেল অর্ডার হিসেবে Pathao-তে বুক সম্পন্ন! Consignment ID: ${data.consignmentId}`
+      );
+      setPathaoModalOrder(null);
     } catch (err) {
       console.error(err);
-      alert(err.message || "Steadfast বুকিং ব্যর্থ");
+      alert(err.message || "Pathao বুকিং ব্যর্থ");
     } finally {
-      setSendingSteadfastId(null);
+      setSendingPathaoId(null);
     }
+  };
+
+  // Smart Dispatcher: 1 Selected -> Single Order API | 2+ Selected -> Pathao Bulk API
+  const handleSmartBulkPathaoSend = async () => {
+    if (selectedPathaoIds.length === 0) return;
+
+    // If only 1 order selected, use Single Pathao modal/dispatch
+    if (selectedPathaoIds.length === 1) {
+      const targetOrder = orders.find((o) => o._id === selectedPathaoIds[0]);
+      if (targetOrder) {
+        handleOpenPathaoModal(targetOrder);
+        return;
+      }
+    }
+
+    const okConfirm = window.confirm(
+      `আপনি ${selectedPathaoIds.length}টি অর্ডার একসাথে Pathao Bulk Order হিসেবে পাঠাতে যাচ্ছেন। নিশ্চিত করুন?`
+    );
+    if (!okConfirm) return;
+
+    try {
+      setSendingPathaoBulk(true);
+      setMessage("");
+      const res = await fetch("/api/admin/courier/pathao/send", {
+        method: "POST",
+        headers: {
+          ...getAuthHeaders(),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          orderIds: selectedPathaoIds,
+          itemWeight: 0.5,
+          deliveryType: 48,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || "Pathao বাল্ক বুকিং ব্যর্থ হয়েছে");
+      }
+
+      const updatedMap = new Map((data.orders || []).map((o) => [String(o._id), o]));
+      setOrders((prev) =>
+        prev.map((ord) => updatedMap.get(String(ord._id)) || ord)
+      );
+      setSelectedPathaoIds([]);
+      setMessage(
+        data.message || `📦 ${selectedPathaoIds.length}টি অর্ডার সফলভাবে Pathao Bulk Order-এ পাঠানো হয়েছে!`
+      );
+    } catch (err) {
+      console.error(err);
+      alert(err.message || "Pathao বাল্ক বুকিং ব্যর্থ");
+    } finally {
+      setSendingPathaoBulk(false);
+    }
+  };
+
+  const handleSyncPathaoStatus = async (order) => {
+    const code = order?.courierDetails?.consignmentId || order?.courierDetails?.trackingCode;
+    if (!code) return;
+    try {
+      setSyncingPathaoId(order._id);
+      const res = await fetch(
+        `/api/admin/courier/pathao/track?code=${encodeURIComponent(code)}&orderId=${order._id}`,
+        { headers: getAuthHeaders() }
+      );
+      const data = await res.json();
+      if (res.ok && data?.success) {
+        setOrders((prev) =>
+          prev.map((ord) =>
+            ord._id === order._id
+              ? {
+                  ...ord,
+                  courierDetails: {
+                    ...ord.courierDetails,
+                    courierStatus: data.orderStatus || ord.courierDetails?.courierStatus,
+                  },
+                }
+              : ord
+          )
+        );
+        setMessage(`🔄 Pathao স্ট্যাটাস আপডেট: ${data.orderStatus || "Synced"}`);
+      } else {
+        setMessage(data?.message || "স্ট্যাটাস পাওয়া যায়নি");
+      }
+    } catch {
+      setMessage("স্ট্যাটাস সিঙ্ক করা যায়নি");
+    } finally {
+      setSyncingPathaoId(null);
+    }
+  };
+
+  const toggleSelectOrder = (orderId) => {
+    setSelectedPathaoIds((prev) =>
+      prev.includes(orderId) ? prev.filter((id) => id !== orderId) : [...prev, orderId]
+    );
   };
 
   const fetchOrders = async (isBackground = false) => {
@@ -220,7 +361,6 @@ export default function AdminOrders({ onOrderUpdated }) {
 
   useEffect(() => {
     fetchOrders(false);
-    fetchSteadfastBalance();
 
     // Pause background polling when tab is hidden to save Vercel CPU & DB queries
     const pollIfVisible = () => {
@@ -699,11 +839,11 @@ export default function AdminOrders({ onOrderUpdated }) {
     ).length;
   }, [orders]);
 
-  const steadfastPendingCount = useMemo(() => {
+  const pathaoPendingCount = useMemo(() => {
     return orders.filter(
       (o) =>
         (o.status === "Confirmed" || o.status === "Pending") &&
-        !o.courierDetails?.trackingCode
+        !isOrderDispatched(o)
     ).length;
   }, [orders]);
 
@@ -715,9 +855,9 @@ export default function AdminOrders({ onOrderUpdated }) {
           : filterStatus === "Flagged"
           ? (order.isFlagged || (order.pendingOrdersCount && order.pendingOrdersCount > 0)) &&
             order.status === "Pending"
-          : filterStatus === "SteadfastPending"
+          : filterStatus === "PathaoPending"
           ? (order.status === "Confirmed" || order.status === "Pending") &&
-            !order.courierDetails?.trackingCode
+            !isOrderDispatched(order)
           : order.status === filterStatus;
 
       const keyword = (searchTerm || "").trim().toLowerCase();
@@ -788,7 +928,7 @@ export default function AdminOrders({ onOrderUpdated }) {
           >
             {soundEnabled ? "🔊 Sound ON" : "🔇 Sound OFF"}
           </button>
-          {/* 🚚 Live Steadfast Courier Balance Badge */}
+          {/* 🐆 Pathao Courier Live Store Badge */}
           <div
             style={{
               display: "inline-flex",
@@ -796,28 +936,19 @@ export default function AdminOrders({ onOrderUpdated }) {
               gap: "6px",
               padding: "9px 14px",
               borderRadius: "8px",
-              background: "#ecfdf5",
-              border: "1.5px solid #a7f3d0",
-              color: "#047857",
+              background: "#fff1f2",
+              border: "1.5px solid #fecdd3",
+              color: "#be123c",
               fontSize: "12.5px",
               fontWeight: "800",
               whiteSpace: "nowrap",
             }}
-            title="Steadfast কুরিয়ার বর্তমান অ্যাকাউন্ট ব্যালেন্স"
+            title="Pathao Courier API Connected (Single + Bulk)"
           >
-            <span>🚚 Steadfast:</span>
-            <span style={{ fontSize: "14px", fontWeight: "900", color: "#065f46" }}>
-              ৳{steadfastBalance !== null ? Number(steadfastBalance).toLocaleString() : "..."}
+            <span>🐆 Pathao:</span>
+            <span style={{ fontSize: "13px", fontWeight: "900", color: "#9f1239" }}>
+              Store #516414 ● Live
             </span>
-            <button
-              type="button"
-              onClick={fetchSteadfastBalance}
-              disabled={loadingSteadfastBalance}
-              style={{ background: "none", border: "none", cursor: "pointer", fontSize: "12px", padding: 0 }}
-              title="ব্যালেন্স রিফ্রেশ করুন"
-            >
-              {loadingSteadfastBalance ? "⏳" : "🔄"}
-            </button>
           </div>
 
           <button
@@ -892,11 +1023,11 @@ export default function AdminOrders({ onOrderUpdated }) {
               </button>
             );
           })}
-          {steadfastPendingCount > 0 && (
+          {pathaoPendingCount > 0 && (
             <button
               type="button"
-              className={`jt-tab ${filterStatus === "SteadfastPending" ? "active" : ""}`}
-              onClick={() => setFilterStatus("SteadfastPending")}
+              className={`jt-tab ${filterStatus === "PathaoPending" ? "active" : ""}`}
+              onClick={() => setFilterStatus("PathaoPending")}
               style={{
                 flexShrink: 0,
                 whiteSpace: "nowrap",
@@ -905,12 +1036,12 @@ export default function AdminOrders({ onOrderUpdated }) {
                 fontSize: "12px",
                 fontWeight: "700",
                 cursor: "pointer",
-                background: filterStatus === "SteadfastPending" ? "#047857" : "#ecfdf5",
-                color: filterStatus === "SteadfastPending" ? "#ffffff" : "#047857",
-                border: "1px solid #a7f3d0",
+                background: filterStatus === "PathaoPending" ? "#be123c" : "#fff1f2",
+                color: filterStatus === "PathaoPending" ? "#ffffff" : "#be123c",
+                border: "1px solid #fecdd3",
               }}
             >
-              🚚 কুরিয়ার বুকিং বাকি ({steadfastPendingCount})
+              🐆 পাঠাও বুকিং বাকি ({pathaoPendingCount})
             </button>
           )}
           {flaggedCount > 0 && (
@@ -986,6 +1117,96 @@ export default function AdminOrders({ onOrderUpdated }) {
 
       {message && <div className="jt-orders-toast">{message}</div>}
 
+      {/* 🐆 Pathao Smart Single / Bulk Dispatch Bar */}
+      {pathaoPendingCount > 0 && (
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: "10px",
+            background: selectedPathaoIds.length > 0 ? "#fff1f2" : "#f8fafc",
+            border: selectedPathaoIds.length > 0 ? "1.5px solid #fb7185" : "1px solid #e2e8f0",
+            borderRadius: "10px",
+            padding: "10px 14px",
+            marginBottom: "14px",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+            <button
+              type="button"
+              onClick={() => {
+                const eligible = filteredOrders
+                  .filter((o) => !isOrderDispatched(o) && o.status !== "Cancelled")
+                  .map((o) => o._id);
+                setSelectedPathaoIds(eligible);
+              }}
+              style={{
+                background: "#ffffff",
+                border: "1px solid #cbd5e1",
+                borderRadius: "7px",
+                padding: "6px 12px",
+                fontSize: "12px",
+                fontWeight: "700",
+                color: "#0f172a",
+                cursor: "pointer",
+              }}
+            >
+              ☑️ আন-বুকড সব সিলেক্ট করুন
+            </button>
+
+            {selectedPathaoIds.length > 0 && (
+              <>
+                <span style={{ fontSize: "12.5px", fontWeight: "800", color: "#9f1239" }}>
+                  সিলেক্টেড: {selectedPathaoIds.length}টি অর্ডার
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedPathaoIds([])}
+                  style={{
+                    background: "transparent",
+                    border: "none",
+                    color: "#64748b",
+                    fontSize: "12px",
+                    fontWeight: "700",
+                    cursor: "pointer",
+                    textDecoration: "underline",
+                  }}
+                >
+                  ক্লিয়ার
+                </button>
+              </>
+            )}
+          </div>
+
+          {selectedPathaoIds.length > 0 && (
+            <button
+              type="button"
+              disabled={sendingPathaoBulk}
+              onClick={handleSmartBulkPathaoSend}
+              style={{
+                background: "linear-gradient(135deg, #e11d48 0%, #be123c 100%)",
+                color: "#ffffff",
+                border: "none",
+                padding: "8px 16px",
+                borderRadius: "8px",
+                fontSize: "12.5px",
+                fontWeight: "800",
+                cursor: sendingPathaoBulk ? "not-allowed" : "pointer",
+                boxShadow: "0 3px 10px rgba(225, 29, 72, 0.25)",
+              }}
+            >
+              {sendingPathaoBulk
+                ? "Pathao-তে পাঠানো হচ্ছে..."
+                : selectedPathaoIds.length === 1
+                ? "🐆 সিঙ্গেল অর্ডার Pathao-তে পাঠান (1টি)"
+                : `📦 বাল্ক অর্ডার হিসেবে Pathao-তে পাঠান (${selectedPathaoIds.length}টি)`}
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Orders List */}
       {loading ? (
         <div className="jt-orders-loading">Loading recent orders...</div>
@@ -1019,6 +1240,20 @@ export default function AdminOrders({ onOrderUpdated }) {
                     className="jt-admin-order-meta"
                     style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px" }}
                   >
+                    {!isOrderDispatched(order) && order.status !== "Cancelled" && (
+                      <input
+                        type="checkbox"
+                        checked={selectedPathaoIds.includes(order._id)}
+                        onChange={() => toggleSelectOrder(order._id)}
+                        title="সিঙ্গেল বা বাল্ক Pathao ডেলিভারির জন্য সিলেক্ট করুন"
+                        style={{
+                          width: "17px",
+                          height: "17px",
+                          accentColor: "#e11d48",
+                          cursor: "pointer",
+                        }}
+                      />
+                    )}
                     <span
                       className="jt-order-num-tag"
                       style={{
@@ -1349,57 +1584,93 @@ export default function AdminOrders({ onOrderUpdated }) {
                     </button>
                   )}
 
-                  {/* 🚚 Steadfast Courier 1-Click Booking or Tracking Badge */}
-                  {order.courierDetails?.trackingCode ? (
+                  {/* 🐆 Pathao Courier 1-Click Booking or Tracking Badge */}
+                  {isOrderDispatched(order) ? (
                     <div
                       style={{
                         display: "inline-flex",
                         alignItems: "center",
                         gap: "6px",
-                        background: "#ecfdf5",
-                        border: "1.5px solid #6ee7b7",
+                        background: "#fff1f2",
+                        border: "1.5px solid #fda4af",
                         padding: "5px 10px",
                         borderRadius: "8px",
                       }}
                     >
-                      <span style={{ fontSize: "14px" }}>🚚</span>
+                      <span style={{ fontSize: "14px" }}>
+                        {order.courierDetails?.courierStatus === "bulk_queued" ? "📦" : "🐆"}
+                      </span>
                       <div>
-                        <div style={{ fontSize: "10px", color: "#047857", fontWeight: "800", textTransform: "uppercase" }}>
-                          Steadfast
+                        <div style={{ fontSize: "10px", color: "#be123c", fontWeight: "800", textTransform: "uppercase" }}>
+                          {order.courierDetails?.courierName || "Pathao"}
+                          {order.courierDetails?.courierStatus ? ` • ${order.courierDetails.courierStatus}` : ""}
                         </div>
-                        <div style={{ fontSize: "12px", fontWeight: "900", color: "#065f46", fontFamily: "monospace" }}>
-                          {order.courierDetails.trackingCode}
+                        <div style={{ fontSize: "12px", fontWeight: "900", color: "#881337", fontFamily: "monospace" }}>
+                          {order.courierDetails?.trackingCode ||
+                            order.courierDetails?.consignmentId ||
+                            "Bulk Order Queued"}
                         </div>
                       </div>
-                      <a
-                        href={`https://steadfast.com.bd/t/${order.courierDetails.trackingCode}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        style={{
-                          background: "#059669",
-                          color: "#ffffff",
-                          padding: "4px 8px",
-                          borderRadius: "6px",
-                          fontSize: "11px",
-                          fontWeight: "800",
-                          textDecoration: "none",
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "3px",
-                          marginLeft: "4px",
-                        }}
-                        title="Steadfast লাইভ ট্র্যাকিং পেজ দেখুন"
-                      >
-                        🔍 ট্র্যাক ↗
-                      </a>
+                      {(order.courierDetails?.consignmentId || order.courierDetails?.trackingCode) && (
+                        <>
+                          {(!order.courierDetails?.courierName ||
+                            order.courierDetails.courierName === "Pathao") && (
+                            <button
+                              type="button"
+                              disabled={syncingPathaoId === order._id}
+                              onClick={() => handleSyncPathaoStatus(order)}
+                              style={{
+                                background: "#ffffff",
+                                color: "#be123c",
+                                border: "1px solid #fda4af",
+                                padding: "4px 7px",
+                                borderRadius: "6px",
+                                fontSize: "11px",
+                                fontWeight: "800",
+                                cursor: "pointer",
+                              }}
+                              title="Pathao থেকে লাইভ স্ট্যাটাস সিঙ্ক করুন"
+                            >
+                              {syncingPathaoId === order._id ? "⏳" : "🔄"}
+                            </button>
+                          )}
+                          <a
+                            href={
+                              order.courierDetails?.courierName === "Steadfast"
+                                ? `https://steadfast.com.bd/t/${order.courierDetails.trackingCode}`
+                                : `https://merchant.pathao.com/tracking?consignment_id=${encodeURIComponent(
+                                    order.courierDetails.consignmentId || order.courierDetails.trackingCode
+                                  )}`
+                            }
+                            target="_blank"
+                            rel="noreferrer"
+                            style={{
+                              background: "#e11d48",
+                              color: "#ffffff",
+                              padding: "4px 8px",
+                              borderRadius: "6px",
+                              fontSize: "11px",
+                              fontWeight: "800",
+                              textDecoration: "none",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "3px",
+                              marginLeft: "2px",
+                            }}
+                            title="Pathao লাইভ ট্র্যাকিং পেজ দেখুন"
+                          >
+                            🔍 ট্র্যাক ↗
+                          </a>
+                        </>
+                      )}
                     </div>
                   ) : order.status !== "Cancelled" && (
                     <button
                       type="button"
-                      disabled={sendingSteadfastId === order._id}
-                      onClick={() => handleOpenSteadfastModal(order)}
+                      disabled={sendingPathaoId === order._id}
+                      onClick={() => handleOpenPathaoModal(order)}
                       style={{
-                        background: "linear-gradient(135deg, #059669 0%, #047857 100%)",
+                        background: "linear-gradient(135deg, #e11d48 0%, #be123c 100%)",
                         color: "#ffffff",
                         border: "none",
                         padding: "8px 14px",
@@ -1410,11 +1681,11 @@ export default function AdminOrders({ onOrderUpdated }) {
                         alignItems: "center",
                         gap: "6px",
                         fontSize: "12px",
-                        boxShadow: "0 2px 6px rgba(5, 150, 105, 0.25)",
+                        boxShadow: "0 2px 6px rgba(225, 29, 72, 0.25)",
                       }}
-                      title="সরাসরি Steadfast কুরিয়ারে বুক করুন (কপি-পেস্ট ছাড়া)"
+                      title="সরাসরি Pathao কুরিয়ারে সিঙ্গেল অর্ডার বুক করুন"
                     >
-                      {sendingSteadfastId === order._id ? "বুকিং হচ্ছে..." : "🚚 Steadfast-এ পাঠান"}
+                      {sendingPathaoId === order._id ? "বুকিং হচ্ছে..." : "🐆 Pathao-তে পাঠান"}
                     </button>
                   )}
 
@@ -2035,8 +2306,8 @@ export default function AdminOrders({ onOrderUpdated }) {
         </div>
       )}
 
-      {/* 🚚 STEADFAST ONE-CLICK DISPATCH MODAL */}
-      {steadfastModalOrder && (
+      {/* 🐆 PATHAO COURIER ONE-CLICK SINGLE DISPATCH MODAL */}
+      {pathaoModalOrder && (
         <div
           style={{
             position: "fixed",
@@ -2049,107 +2320,194 @@ export default function AdminOrders({ onOrderUpdated }) {
             justifyContent: "center",
             padding: "16px",
           }}
-          onClick={() => setSteadfastModalOrder(null)}
+          onClick={() => setPathaoModalOrder(null)}
         >
           <div
             style={{
               background: "#ffffff",
               borderRadius: "16px",
-              maxWidth: "520px",
+              maxWidth: "540px",
               width: "100%",
               padding: "24px",
               boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.15)",
-              border: "1.5px solid #a7f3d0",
+              border: "1.5px solid #fda4af",
+              maxHeight: "92vh",
+              overflowY: "auto",
             }}
             onClick={(e) => e.stopPropagation()}
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", borderBottom: "1px solid #f1f5f9", paddingBottom: "12px" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                <span style={{ fontSize: "24px" }}>🚚</span>
+                <span style={{ fontSize: "24px" }}>🐆</span>
                 <div>
-                  <h3 style={{ margin: 0, fontSize: "17px", fontWeight: "900", color: "#065f46" }}>
-                    Steadfast Courier পার্সেল বুকিং
+                  <h3 style={{ margin: 0, fontSize: "17px", fontWeight: "900", color: "#9f1239" }}>
+                    Pathao Courier সিঙ্গেল পার্সেল বুকিং
                   </h3>
                   <p style={{ margin: "2px 0 0", fontSize: "12px", color: "#64748b" }}>
-                    অর্ডার #{steadfastModalOrder.orderNumber || steadfastModalOrder._id}
+                    Store #516414 • অর্ডার #{pathaoModalOrder.orderNumber || pathaoModalOrder._id}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
-                onClick={() => setSteadfastModalOrder(null)}
+                onClick={() => setPathaoModalOrder(null)}
                 style={{ background: "none", border: "none", fontSize: "20px", cursor: "pointer", color: "#94a3b8" }}
               >
                 ✕
               </button>
             </div>
 
-            <form onSubmit={handleConfirmSteadfastSend}>
+            <form onSubmit={handleConfirmPathaoSend}>
               {/* Recipient Details Preview Card */}
               <div style={{ background: "#f8fafc", borderRadius: "12px", padding: "14px", border: "1px solid #e2e8f0", marginBottom: "16px" }}>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: "8px", fontSize: "13px" }}>
                   <div>
                     <span style={{ color: "#64748b", fontWeight: "700" }}>👤 গ্রাহক নাম: </span>
-                    <strong style={{ color: "#0f172a" }}>{steadfastModalOrder.customerName}</strong>
+                    <strong style={{ color: "#0f172a" }}>{pathaoModalOrder.customerName}</strong>
                   </div>
                   <div>
                     <span style={{ color: "#64748b", fontWeight: "700" }}>📞 মোবাইল নম্বর: </span>
-                    <strong style={{ color: "#0f172a", fontFamily: "monospace", fontSize: "14px" }}>{steadfastModalOrder.phone}</strong>
+                    <strong style={{ color: "#0f172a", fontFamily: "monospace", fontSize: "14px" }}>{pathaoModalOrder.phone}</strong>
                   </div>
                   <div>
                     <span style={{ color: "#64748b", fontWeight: "700" }}>📍 ডেলিভারি ঠিকানা: </span>
                     <span style={{ color: "#334155" }}>
                       {[
-                        steadfastModalOrder.address,
-                        steadfastModalOrder.thana ? `থানা: ${steadfastModalOrder.thana}` : "",
-                        steadfastModalOrder.district ? `জেলা: ${steadfastModalOrder.district}` : "",
+                        pathaoModalOrder.address,
+                        pathaoModalOrder.thana ? `থানা: ${pathaoModalOrder.thana}` : "",
+                        pathaoModalOrder.district ? `জেলা: ${pathaoModalOrder.district}` : "",
                       ].filter(Boolean).join(", ")}
                     </span>
                   </div>
-                  {steadfastModalOrder.orderType === "reseller" && (
+                  {pathaoModalOrder.orderType === "reseller" && (
                     <div style={{ background: "#fdf2f8", padding: "4px 8px", borderRadius: "6px", color: "#be185d", fontSize: "12px", fontWeight: "800", marginTop: "4px" }}>
-                      🏪 রিসেলার ড্রপশিপ অর্ডার (রিসেলার: {steadfastModalOrder.resellerDetails?.storeName || steadfastModalOrder.resellerDetails?.resellerName})
+                      🏪 রিসেলার ড্রপশিপ অর্ডার (রিসেলার: {pathaoModalOrder.resellerDetails?.storeName || pathaoModalOrder.resellerDetails?.resellerName})
                     </div>
                   )}
                 </div>
               </div>
 
-              {/* COD Amount Input */}
-              <div style={{ marginBottom: "14px" }}>
-                <label style={{ display: "block", fontSize: "12.5px", fontWeight: "800", color: "#334155", marginBottom: "4px" }}>
-                  💵 ক্যাশ অন ডেলিভারি (COD Amount - Tk):
-                </label>
-                <input
-                  type="number"
-                  value={steadfastForm.codAmount}
-                  onChange={(e) => setSteadfastForm({ ...steadfastForm, codAmount: e.target.value })}
-                  required
-                  style={{
-                    width: "100%",
-                    padding: "10px 14px",
-                    borderRadius: "8px",
-                    border: "1.5px solid #cbd5e1",
-                    fontSize: "15px",
-                    fontWeight: "900",
-                    color: "#0f172a",
-                    boxSizing: "border-box",
-                  }}
-                />
-                <span style={{ fontSize: "11px", color: "#64748b" }}>
-                  * গ্রাহকের কাছ থেকে কুরিয়ার যে টাকা আদায় করবে
-                </span>
+              {/* COD Amount & Weight */}
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "14px" }}>
+                <div>
+                  <label style={{ display: "block", fontSize: "12.5px", fontWeight: "800", color: "#334155", marginBottom: "4px" }}>
+                    💵 COD Amount (Tk):
+                  </label>
+                  <input
+                    type="number"
+                    value={pathaoForm.codAmount}
+                    onChange={(e) => setPathaoForm({ ...pathaoForm, codAmount: e.target.value })}
+                    required
+                    style={{
+                      width: "100%",
+                      padding: "10px 12px",
+                      borderRadius: "8px",
+                      border: "1.5px solid #cbd5e1",
+                      fontSize: "15px",
+                      fontWeight: "900",
+                      color: "#0f172a",
+                      boxSizing: "border-box",
+                    }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: "block", fontSize: "12.5px", fontWeight: "800", color: "#334155", marginBottom: "4px" }}>
+                    ⚖️ ওজন (KG):
+                  </label>
+                  <select
+                    value={pathaoForm.itemWeight}
+                    onChange={(e) => setPathaoForm({ ...pathaoForm, itemWeight: e.target.value })}
+                    style={{
+                      width: "100%",
+                      padding: "10px 12px",
+                      borderRadius: "8px",
+                      border: "1.5px solid #cbd5e1",
+                      fontSize: "13.5px",
+                      fontWeight: "700",
+                      color: "#0f172a",
+                      boxSizing: "border-box",
+                      background: "#ffffff",
+                    }}
+                  >
+                    <option value="0.5">0.5 kg (Standard)</option>
+                    <option value="1">1.0 kg</option>
+                    <option value="1.5">1.5 kg</option>
+                    <option value="2">2.0 kg</option>
+                    <option value="3">3.0 kg</option>
+                    <option value="5">5.0 kg</option>
+                  </select>
+                </div>
               </div>
+
+              {/* Optional Pathao City & Zone Override */}
+              {pathaoCities.length > 0 && (
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "14px" }}>
+                  <div>
+                    <label style={{ display: "block", fontSize: "11.5px", fontWeight: "700", color: "#475569", marginBottom: "4px" }}>
+                      🗺️ Pathao City (ঐচ্ছিক - অটো ম্যাচ হয়):
+                    </label>
+                    <select
+                      value={pathaoForm.cityId}
+                      onChange={(e) => {
+                        const cid = e.target.value;
+                        setPathaoForm({ ...pathaoForm, cityId: cid, zoneId: "" });
+                        loadPathaoZonesForCity(cid);
+                      }}
+                      style={{
+                        width: "100%",
+                        padding: "8px 10px",
+                        borderRadius: "8px",
+                        border: "1px solid #cbd5e1",
+                        fontSize: "12.5px",
+                        background: "#ffffff",
+                      }}
+                    >
+                      <option value="">অটো (ঠিকানা অনুযায়ী)</option>
+                      {pathaoCities.map((c) => (
+                        <option key={c.city_id} value={c.city_id}>
+                          {c.city_name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ display: "block", fontSize: "11.5px", fontWeight: "700", color: "#475569", marginBottom: "4px" }}>
+                      📍 Pathao Zone (ঐচ্ছিক):
+                    </label>
+                    <select
+                      value={pathaoForm.zoneId}
+                      disabled={!pathaoForm.cityId}
+                      onChange={(e) => setPathaoForm({ ...pathaoForm, zoneId: e.target.value })}
+                      style={{
+                        width: "100%",
+                        padding: "8px 10px",
+                        borderRadius: "8px",
+                        border: "1px solid #cbd5e1",
+                        fontSize: "12.5px",
+                        background: "#ffffff",
+                      }}
+                    >
+                      <option value="">অটো (থানা অনুযায়ী)</option>
+                      {pathaoZones.map((z) => (
+                        <option key={z.zone_id} value={z.zone_id}>
+                          {z.zone_name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
 
               {/* Delivery Note Input */}
               <div style={{ marginBottom: "18px" }}>
                 <label style={{ display: "block", fontSize: "12.5px", fontWeight: "800", color: "#334155", marginBottom: "4px" }}>
-                  📝 ডেলিভারি নোট (Steadfast রাইডারের জন্য):
+                  📝 ডেলিভারি নোট (Pathao রাইডারের জন্য):
                 </label>
                 <input
                   type="text"
-                  value={steadfastForm.note}
-                  onChange={(e) => setSteadfastForm({ ...steadfastForm, note: e.target.value })}
-                  placeholder="যেমন: LIORA Authentic Products - চেক করে দিন"
+                  value={pathaoForm.note}
+                  onChange={(e) => setPathaoForm({ ...pathaoForm, note: e.target.value })}
+                  placeholder="যেমন: LIORA Authentic Products - কল দিয়ে ডেলিভারি দিন"
                   style={{
                     width: "100%",
                     padding: "10px 14px",
@@ -2166,7 +2524,7 @@ export default function AdminOrders({ onOrderUpdated }) {
               <div style={{ display: "flex", gap: "10px", justifyContent: "flex-end" }}>
                 <button
                   type="button"
-                  onClick={() => setSteadfastModalOrder(null)}
+                  onClick={() => setPathaoModalOrder(null)}
                   style={{
                     padding: "10px 18px",
                     borderRadius: "8px",
@@ -2182,12 +2540,12 @@ export default function AdminOrders({ onOrderUpdated }) {
                 </button>
                 <button
                   type="submit"
-                  disabled={sendingSteadfastId === steadfastModalOrder._id}
+                  disabled={sendingPathaoId === pathaoModalOrder._id}
                   style={{
                     padding: "10px 22px",
                     borderRadius: "8px",
                     border: "none",
-                    background: "linear-gradient(135deg, #059669 0%, #047857 100%)",
+                    background: "linear-gradient(135deg, #e11d48 0%, #be123c 100%)",
                     color: "#ffffff",
                     fontWeight: "900",
                     fontSize: "13.5px",
@@ -2195,10 +2553,10 @@ export default function AdminOrders({ onOrderUpdated }) {
                     display: "flex",
                     alignItems: "center",
                     gap: "6px",
-                    boxShadow: "0 4px 12px rgba(5, 150, 105, 0.3)",
+                    boxShadow: "0 4px 12px rgba(225, 29, 72, 0.3)",
                   }}
                 >
-                  {sendingSteadfastId === steadfastModalOrder._id ? "বুকিং হচ্ছে..." : "🚀 নিশ্চিত করুন ও Steadfast-এ পাঠান"}
+                  {sendingPathaoId === pathaoModalOrder._id ? "বুকিং হচ্ছে..." : "🚀 নিশ্চিত করুন ও Pathao-তে পাঠান"}
                 </button>
               </div>
             </form>

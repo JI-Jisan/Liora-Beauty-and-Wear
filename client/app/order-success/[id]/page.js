@@ -94,15 +94,15 @@ export default function OrderSuccessPage() {
                 </div>
               </div>
 
-              {/* 🚚 Live Steadfast Tracking Box */}
+              {/* 🐆 Live Courier Tracking Box */}
               {order.courierDetails?.trackingCode && (
                 <div
                   style={{
                     marginTop: "16px",
                     marginBottom: "20px",
                     padding: "14px 18px",
-                    background: "#ecfdf5",
-                    border: "1.5px solid #a7f3d0",
+                    background: "#fff1f2",
+                    border: "1.5px solid #fda4af",
                     borderRadius: "12px",
                     display: "flex",
                     alignItems: "center",
@@ -112,22 +112,26 @@ export default function OrderSuccessPage() {
                   }}
                 >
                   <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                    <span style={{ fontSize: "24px" }}>🚚</span>
+                    <span style={{ fontSize: "24px" }}>🐆</span>
                     <div>
-                      <div style={{ fontSize: "11px", fontWeight: "800", color: "#047857", textTransform: "uppercase" }}>
-                        Steadfast Courier পার্সেল ট্র্যাকিং
+                      <div style={{ fontSize: "11px", fontWeight: "800", color: "#be123c", textTransform: "uppercase" }}>
+                        {order.courierDetails.courierName || "Pathao"} Courier পার্সেল ট্র্যাকিং
                       </div>
-                      <div style={{ fontSize: "16px", fontWeight: "900", color: "#065f46", fontFamily: "monospace" }}>
+                      <div style={{ fontSize: "16px", fontWeight: "900", color: "#881337", fontFamily: "monospace" }}>
                         {order.courierDetails.trackingCode}
                       </div>
                     </div>
                   </div>
                   <a
-                    href={`https://steadfast.com.bd/t/${order.courierDetails.trackingCode}`}
+                    href={
+                      order.courierDetails.courierName === "Steadfast"
+                        ? `https://steadfast.com.bd/t/${order.courierDetails.trackingCode}`
+                        : `https://merchant.pathao.com/tracking?consignment_id=${encodeURIComponent(order.courierDetails.trackingCode)}`
+                    }
                     target="_blank"
                     rel="noreferrer"
                     style={{
-                      background: "linear-gradient(135deg, #059669 0%, #047857 100%)",
+                      background: "linear-gradient(135deg, #e11d48 0%, #be123c 100%)",
                       color: "#ffffff",
                       padding: "8px 18px",
                       borderRadius: "8px",
@@ -137,7 +141,7 @@ export default function OrderSuccessPage() {
                       display: "inline-flex",
                       alignItems: "center",
                       gap: "5px",
-                      boxShadow: "0 2px 6px rgba(5, 150, 105, 0.25)",
+                      boxShadow: "0 2px 6px rgba(225, 29, 72, 0.25)",
                     }}
                   >
                     লাইভ পার্সেল ট্র্যাক করুন ↗

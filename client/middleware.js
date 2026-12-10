@@ -24,6 +24,7 @@ export async function middleware(req) {
       path.startsWith('/api/visual-search') ||
       path.startsWith('/api/skinora') ||
       path.startsWith('/api/orpita') ||
+      path.startsWith('/api/courier/') ||
       (method === 'POST' && /^\/api\/orders\/?$/.test(path))
     ) {
       return NextResponse.next();

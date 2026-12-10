@@ -317,9 +317,9 @@ const OrderSchema = new mongoose.Schema(
       totalItemsQty: { type: Number, default: 0 },
       wholesaleSavings: { type: Number, default: 0 },
     },
-    // কুরিয়ার ডেলিভারি ও ট্র্যাকিং তথ্য (Steadfast ইত্যাদি)
+    // কুরিয়ার ডেলিভারি ও ট্র্যাকিং তথ্য (Pathao Courier)
     courierDetails: {
-      courierName: { type: String, default: "Steadfast" },
+      courierName: { type: String, default: "Pathao" },
       consignmentId: { type: String, default: "" },
       trackingCode: { type: String, default: "" },
       courierStatus: { type: String, default: "" },
@@ -431,9 +431,16 @@ const SiteSettingsSchema = new mongoose.Schema(
     fbAppId: { type: String, default: "974777838976699" },
     fbAppSecret: { type: String, default: "832fb1c79860a989e060efb7be11a45b" },
 
-    // Steadfast Courier Settings
+    // Steadfast Courier Settings (Legacy)
     steadfastApiKey: { type: String, default: "0koyfbb8k8ajlzftqcyy6if7q7gtlf7v" },
     steadfastSecretKey: { type: String, default: "ynq1gmj0kewqtrhy7wyubeeb" },
+
+    // Pathao Courier API Settings
+    pathaoClientId: { type: String, default: "openAN4d7A" },
+    pathaoClientSecret: { type: String, default: "W1d96Z0yZAGndNi781RaLl2mh3sO46qn702o4Fxr" },
+    pathaoUsername: { type: String, default: "jahidulislam01910889@gmail.com" },
+    pathaoPassword: { type: String, default: "Jisan889886@" },
+    pathaoStoreId: { type: Number, default: 516414 },
   },
   { timestamps: true }
 );
