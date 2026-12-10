@@ -90,15 +90,12 @@ export default function AdminOrders({ onOrderUpdated }) {
   const [syncingPathaoId, setSyncingPathaoId] = useState(null);
   const [selectedPathaoIds, setSelectedPathaoIds] = useState([]);
   const [pathaoModalOrder, setPathaoModalOrder] = useState(null);
-  const [pathaoCities, setPathaoCities] = useState([]);
-  const [pathaoZones, setPathaoZones] = useState([]);
   const [pathaoForm, setPathaoForm] = useState({
+    address: "",
     codAmount: "",
     note: "",
     itemWeight: "0.5",
     deliveryType: "48",
-    cityId: "",
-    zoneId: "",
   });
 
   const isOrderDispatched = (ord) =>
@@ -108,55 +105,24 @@ export default function AdminOrders({ onOrderUpdated }) {
         ord?.courierDetails?.courierStatus === "bulk_queued"
     );
 
-  const loadPathaoCities = async () => {
-    if (pathaoCities.length > 0) return;
-    try {
-      const res = await fetch("/api/admin/courier/pathao/locations", {
-        headers: getAuthHeaders(),
-      });
-      const data = await res.json();
-      if (res.ok && Array.isArray(data.cities)) {
-        setPathaoCities(data.cities);
-      }
-    } catch {
-      // optional dropdown helper
-    }
-  };
-
-  const loadPathaoZonesForCity = async (cid) => {
-    if (!cid) {
-      setPathaoZones([]);
-      return;
-    }
-    try {
-      const res = await fetch(`/api/admin/courier/pathao/locations?cityId=${cid}`, {
-        headers: getAuthHeaders(),
-      });
-      const data = await res.json();
-      if (res.ok && Array.isArray(data.zones)) {
-        setPathaoZones(data.zones);
-      }
-    } catch {
-      setPathaoZones([]);
-    }
-  };
-
   const handleOpenPathaoModal = (order) => {
     let cod = order.total;
     if (order.orderType === "reseller" && order.resellerDetails?.customerCodAmount > 0) {
       cod = order.resellerDetails.customerCodAmount;
     }
+    const oneLineAddress = [order.address, order.thana, order.district]
+      .map((s) => String(s || "").trim())
+      .filter(Boolean)
+      .join(", ");
+
     setPathaoModalOrder(order);
-    setPathaoZones([]);
     setPathaoForm({
+      address: oneLineAddress,
       codAmount: String(cod || 0),
       note: order.note || "LIORA Authentic Beauty & Wear - Call before delivery",
       itemWeight: "0.5",
       deliveryType: "48",
-      cityId: "",
-      zoneId: "",
     });
-    loadPathaoCities();
   };
 
   const handleConfirmPathaoSend = async (e) => {
@@ -176,12 +142,11 @@ export default function AdminOrders({ onOrderUpdated }) {
         },
         body: JSON.stringify({
           orderId,
+          overrideAddress: pathaoForm.address,
           overrideCod: Number(pathaoForm.codAmount),
           note: pathaoForm.note,
           itemWeight: Number(pathaoForm.itemWeight) || 0.5,
           deliveryType: Number(pathaoForm.deliveryType) || 48,
-          cityId: pathaoForm.cityId ? Number(pathaoForm.cityId) : null,
-          zoneId: pathaoForm.zoneId ? Number(pathaoForm.zoneId) : null,
         }),
       });
 
@@ -2390,32 +2355,41 @@ export default function AdminOrders({ onOrderUpdated }) {
 
             <form onSubmit={handleConfirmPathaoSend}>
               {/* Recipient Details Preview Card */}
-              <div style={{ background: "#f8fafc", borderRadius: "12px", padding: "14px", border: "1px solid #e2e8f0", marginBottom: "16px" }}>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: "8px", fontSize: "13px" }}>
+              <div style={{ background: "#f8fafc", borderRadius: "12px", padding: "12px 14px", border: "1px solid #e2e8f0", marginBottom: "14px" }}>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "14px", fontSize: "13px" }}>
                   <div>
-                    <span style={{ color: "#64748b", fontWeight: "700" }}>👤 গ্রাহক নাম: </span>
+                    <span style={{ color: "#64748b", fontWeight: "700" }}>👤 নাম: </span>
                     <strong style={{ color: "#0f172a" }}>{pathaoModalOrder.customerName}</strong>
                   </div>
                   <div>
-                    <span style={{ color: "#64748b", fontWeight: "700" }}>📞 মোবাইল নম্বর: </span>
+                    <span style={{ color: "#64748b", fontWeight: "700" }}>📞 মোবাইল: </span>
                     <strong style={{ color: "#0f172a", fontFamily: "monospace", fontSize: "14px" }}>{pathaoModalOrder.phone}</strong>
                   </div>
-                  <div>
-                    <span style={{ color: "#64748b", fontWeight: "700" }}>📍 ডেলিভারি ঠিকানা: </span>
-                    <span style={{ color: "#334155" }}>
-                      {[
-                        pathaoModalOrder.address,
-                        pathaoModalOrder.thana ? `থানা: ${pathaoModalOrder.thana}` : "",
-                        pathaoModalOrder.district ? `জেলা: ${pathaoModalOrder.district}` : "",
-                      ].filter(Boolean).join(", ")}
-                    </span>
-                  </div>
-                  {pathaoModalOrder.orderType === "reseller" && (
-                    <div style={{ background: "#fdf2f8", padding: "4px 8px", borderRadius: "6px", color: "#be185d", fontSize: "12px", fontWeight: "800", marginTop: "4px" }}>
-                      🏪 রিসেলার ড্রপশিপ অর্ডার (রিসেলার: {pathaoModalOrder.resellerDetails?.storeName || pathaoModalOrder.resellerDetails?.resellerName})
-                    </div>
-                  )}
                 </div>
+              </div>
+
+              {/* Single-Line Editable Delivery Address */}
+              <div style={{ marginBottom: "14px" }}>
+                <label style={{ display: "block", fontSize: "12.5px", fontWeight: "800", color: "#334155", marginBottom: "4px" }}>
+                  📍 ডেলিভারি ঠিকানা (এক লাইনে — Pathao অটো এরিয়া বুঝে নেবে):
+                </label>
+                <input
+                  type="text"
+                  value={pathaoForm.address}
+                  onChange={(e) => setPathaoForm({ ...pathaoForm, address: e.target.value })}
+                  required
+                  minLength={8}
+                  placeholder="বাসা, রোড, এলাকা, থানা, জেলা — এক লাইনে লিখুন"
+                  style={{
+                    width: "100%",
+                    padding: "10px 12px",
+                    borderRadius: "8px",
+                    border: "1.5px solid #cbd5e1",
+                    fontSize: "13px",
+                    color: "#0f172a",
+                    boxSizing: "border-box",
+                  }}
+                />
               </div>
 
               {/* COD Amount & Weight */}
@@ -2469,65 +2443,6 @@ export default function AdminOrders({ onOrderUpdated }) {
                   </select>
                 </div>
               </div>
-
-              {/* Optional Pathao City & Zone Override */}
-              {pathaoCities.length > 0 && (
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "14px" }}>
-                  <div>
-                    <label style={{ display: "block", fontSize: "11.5px", fontWeight: "700", color: "#475569", marginBottom: "4px" }}>
-                      🗺️ Pathao City (ঐচ্ছিক - অটো ম্যাচ হয়):
-                    </label>
-                    <select
-                      value={pathaoForm.cityId}
-                      onChange={(e) => {
-                        const cid = e.target.value;
-                        setPathaoForm({ ...pathaoForm, cityId: cid, zoneId: "" });
-                        loadPathaoZonesForCity(cid);
-                      }}
-                      style={{
-                        width: "100%",
-                        padding: "8px 10px",
-                        borderRadius: "8px",
-                        border: "1px solid #cbd5e1",
-                        fontSize: "12.5px",
-                        background: "#ffffff",
-                      }}
-                    >
-                      <option value="">অটো (ঠিকানা অনুযায়ী)</option>
-                      {pathaoCities.map((c) => (
-                        <option key={c.city_id} value={c.city_id}>
-                          {c.city_name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label style={{ display: "block", fontSize: "11.5px", fontWeight: "700", color: "#475569", marginBottom: "4px" }}>
-                      📍 Pathao Zone (ঐচ্ছিক):
-                    </label>
-                    <select
-                      value={pathaoForm.zoneId}
-                      disabled={!pathaoForm.cityId}
-                      onChange={(e) => setPathaoForm({ ...pathaoForm, zoneId: e.target.value })}
-                      style={{
-                        width: "100%",
-                        padding: "8px 10px",
-                        borderRadius: "8px",
-                        border: "1px solid #cbd5e1",
-                        fontSize: "12.5px",
-                        background: "#ffffff",
-                      }}
-                    >
-                      <option value="">অটো (থানা অনুযায়ী)</option>
-                      {pathaoZones.map((z) => (
-                        <option key={z.zone_id} value={z.zone_id}>
-                          {z.zone_name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-              )}
 
               {/* Delivery Note Input */}
               <div style={{ marginBottom: "18px" }}>

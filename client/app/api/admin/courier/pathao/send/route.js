@@ -17,12 +17,11 @@ function computeCod(order, overrideCod) {
   return Math.max(0, Math.round(cod));
 }
 
-function buildOrderAddress(order) {
-  return [
-    order.address,
-    order.thana ? `Thana: ${order.thana}` : "",
-    order.district ? `District: ${order.district}` : "",
-  ]
+function buildOrderAddress(order, overrideAddress = "") {
+  const custom = String(overrideAddress || "").trim();
+  if (custom) return custom;
+  return [order.address, order.thana, order.district]
+    .map((s) => String(s || "").trim())
     .filter(Boolean)
     .join(", ");
 }
@@ -52,6 +51,7 @@ export async function POST(req) {
       orderIds,
       note,
       overrideCod,
+      overrideAddress,
       itemWeight = 0.5,
       deliveryType = 48,
       cityId = null,
@@ -114,7 +114,7 @@ export async function POST(req) {
         address: order.address,
         thana: order.thana,
         district: order.district,
-        recipient_address: buildOrderAddress(order),
+        recipient_address: buildOrderAddress(order, overrideAddress),
         items: order.items,
         codAmount,
         item_weight: Number(itemWeight) || 0.5,
@@ -170,7 +170,7 @@ export async function POST(req) {
           address: order.address,
           thana: order.thana,
           district: order.district,
-          recipient_address: buildOrderAddress(order),
+          recipient_address: buildOrderAddress(order, overrideAddress),
           items: order.items,
           codAmount,
           item_weight: Number(itemWeight) || 0.5,

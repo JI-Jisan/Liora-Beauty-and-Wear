@@ -297,11 +297,8 @@ function buildPathaoOrderPayload(orderInput, creds, cityId = null, zoneId = null
 
   let fullAddr = String(orderInput.recipient_address || "").trim();
   if (!fullAddr) {
-    fullAddr = [
-      orderInput.address,
-      orderInput.thana ? `Thana: ${orderInput.thana}` : "",
-      orderInput.district ? `District: ${orderInput.district}` : "",
-    ]
+    fullAddr = [orderInput.address, orderInput.thana, orderInput.district]
+      .map((s) => String(s || "").trim())
       .filter(Boolean)
       .join(", ");
   }
