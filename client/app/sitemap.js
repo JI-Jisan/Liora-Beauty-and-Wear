@@ -1,7 +1,6 @@
 import { connectToDatabase } from "@/lib/db";
 import { Product, Brand } from "@/lib/models";
 
-export const dynamic = "force-dynamic";
 export const revalidate = 3600;
 
 export default async function sitemap() {

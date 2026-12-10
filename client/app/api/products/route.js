@@ -8,7 +8,6 @@ import { ensureProductBatchStock } from "@/lib/inventory";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const revalidate = 0;
 
 import {
   cleanSearchTerm,
@@ -234,13 +233,13 @@ export async function GET(req) {
       ]);
     }
 
-    const responseHeaders = {
-      "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0",
-      "Netlify-CDN-Cache-Control": "no-store",
-      "CDN-Cache-Control": "no-store",
-      "Pragma": "no-cache",
-      "Expires": "0",
-    };
+    const responseHeaders = isAdmin
+      ? {
+          "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+        }
+      : {
+          "Cache-Control": "public, s-maxage=90, stale-while-revalidate=900",
+        };
 
     if (isPaginated) {
       return NextResponse.json(

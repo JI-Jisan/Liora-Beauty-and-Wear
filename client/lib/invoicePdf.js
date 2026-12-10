@@ -1,5 +1,10 @@
 import { jsPDF } from "jspdf";
 import QRCode from "qrcode";
+import {
+  ensurePdfBanglaFontLoaded,
+  drawSmartText,
+  splitSmartText,
+} from "./pdfBanglaText";
 
 const KNOWN_BRANDS = [
   "Beauty Glazed", "The Ordinary", "Maybelline", "L'Oreal", "Loreal", "Simple",
@@ -100,6 +105,8 @@ export function groupItemsByBrandAndCategory(items = []) {
  */
 export async function downloadInvoicePdf(order) {
   if (!order) return;
+
+  await ensurePdfBanglaFontLoaded();
 
   const doc = new jsPDF({
     orientation: "portrait",
@@ -212,11 +219,29 @@ async function renderRetailInvoice(doc, order, orderNo, isDIU15, couponCode) {
   doc.setLineWidth(0.4);
   doc.line(14, 37, 196, 37);
 
+  const textYStart = 53;
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8.2);
+  const nameMaxW = 91 - doc.getTextWidth("Customer Name: ");
+  const distMaxW = 91 - doc.getTextWidth("District: ");
+  const addrMaxW = 91 - doc.getTextWidth("Address: ");
+
+  const nameLines = splitSmartText(doc, customerName, nameMaxW, { fontSizePt: 8.2, fontStyle: "bold" });
+  const distLines = splitSmartText(doc, district, distMaxW, { fontSizePt: 8.2, fontStyle: "bold" });
+  const addrLines = splitSmartText(doc, address, addrMaxW, { fontSizePt: 8.2, fontStyle: "bold" });
+
+  const nameBlockH = Math.max(4.6, nameLines.length * 4.1);
+  const phoneBlockH = 4.6;
+  const distBlockH = Math.max(4.6, distLines.length * 4.1);
+  const addrBlockH = Math.max(4.6, addrLines.length * 4.1);
+  const leftDetailsBottom = textYStart + nameBlockH + phoneBlockH + distBlockH + addrBlockH;
+  const infoBoxHeight = Math.max(33, leftDetailsBottom - 41 + 2.5);
+
   // Customer & Delivery Info Box
   doc.setFillColor(...lightBg);
-  doc.roundedRect(14, 41, 182, 33, 2, 2, "F");
+  doc.roundedRect(14, 41, 182, infoBoxHeight, 2, 2, "F");
   doc.setDrawColor(...borderLine);
-  doc.roundedRect(14, 41, 182, 33, 2, 2, "D");
+  doc.roundedRect(14, 41, 182, infoBoxHeight, 2, 2, "D");
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(8.5);
@@ -237,39 +262,59 @@ async function renderRetailInvoice(doc, order, orderNo, isDIU15, couponCode) {
     doc.text(`Coupon: ${couponCode}`, 144, 46.2, { align: "center" });
   }
 
-  // Customer details
-  const textYStart = 53;
+  // Customer details (Bangla & English Unicode-safe)
+  let fieldY = textYStart;
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8.2);
   doc.setTextColor(...textMuted);
-  doc.text("Customer Name: ", 19, textYStart);
+  doc.text("Customer Name: ", 19, fieldY);
   doc.setFont("helvetica", "bold");
   doc.setTextColor(...darkNavy);
-  doc.text(customerName, 19 + doc.getTextWidth("Customer Name: "), textYStart);
+  drawSmartText(doc, customerName, 19 + doc.getTextWidth("Customer Name: "), fieldY, {
+    maxWidthMm: nameMaxW,
+    fontSizePt: 8.2,
+    fontStyle: "bold",
+    color: darkNavy,
+  });
+  fieldY += nameBlockH;
 
   doc.setFont("helvetica", "normal");
   doc.setTextColor(...textMuted);
-  doc.text("Phone Number: ", 19, textYStart + 4.5);
+  doc.text("Phone Number: ", 19, fieldY);
   doc.setFont("helvetica", "bold");
   doc.setTextColor(...darkNavy);
-  doc.text(phone, 19 + doc.getTextWidth("Phone Number: "), textYStart + 4.5);
+  drawSmartText(doc, phone, 19 + doc.getTextWidth("Phone Number: "), fieldY, {
+    maxWidthMm: 91 - doc.getTextWidth("Phone Number: "),
+    fontSizePt: 8.2,
+    fontStyle: "bold",
+    color: darkNavy,
+  });
+  fieldY += phoneBlockH;
 
   doc.setFont("helvetica", "normal");
   doc.setTextColor(...textMuted);
-  doc.text("District: ", 19, textYStart + 9);
+  doc.text("District: ", 19, fieldY);
   doc.setFont("helvetica", "bold");
   doc.setTextColor(...darkNavy);
-  doc.text(district, 19 + doc.getTextWidth("District: "), textYStart + 9);
+  drawSmartText(doc, district, 19 + doc.getTextWidth("District: "), fieldY, {
+    maxWidthMm: distMaxW,
+    fontSizePt: 8.2,
+    fontStyle: "bold",
+    color: darkNavy,
+  });
+  fieldY += distBlockH;
 
   doc.setFont("helvetica", "normal");
   doc.setTextColor(...textMuted);
-  doc.text("Address: ", 19, textYStart + 13.5);
+  doc.text("Address: ", 19, fieldY);
   doc.setFont("helvetica", "bold");
   doc.setTextColor(...darkNavy);
-  doc.text(address.slice(0, 48), 19 + doc.getTextWidth("Address: "), textYStart + 13.5);
-  if (address.length > 48) {
-    doc.text(address.slice(48, 96), 19, textYStart + 17.5);
-  }
+  drawSmartText(doc, address, 19 + doc.getTextWidth("Address: "), fieldY, {
+    maxWidthMm: addrMaxW,
+    fontSizePt: 8.2,
+    fontStyle: "bold",
+    color: darkNavy,
+  });
 
   // Payment Method
   doc.setFont("helvetica", "bold");
@@ -310,7 +355,7 @@ async function renderRetailInvoice(doc, order, orderNo, isDIU15, couponCode) {
   }
 
   // Products Table Header
-  let tableY = 78;
+  let tableY = 41 + infoBoxHeight + 4;
   doc.setFillColor(...darkNavy);
   doc.rect(14, tableY, 182, 8, "F");
 
@@ -335,7 +380,7 @@ async function renderRetailInvoice(doc, order, orderNo, isDIU15, couponCode) {
 
     const isEven = index % 2 === 0;
     const name = item.productName || item.name || "Product Item";
-    const itemLines = doc.splitTextToSize(name, 90);
+    const itemLines = splitSmartText(doc, name, 90, { fontSizePt: 8.5, fontStyle: "normal" });
     const lineCount = Array.isArray(itemLines) ? itemLines.length : 1;
 
     const price = Number(item.price) || 0;
@@ -352,7 +397,13 @@ async function renderRetailInvoice(doc, order, orderNo, isDIU15, couponCode) {
     doc.setTextColor(...darkNavy);
     const textBaseY = tableY + (hasDiscount ? 5.5 : 5);
     doc.text(String(index + 1), 18, textBaseY);
-    doc.text(itemLines, 32, textBaseY);
+    drawSmartText(doc, name, 32, textBaseY, {
+      maxWidthMm: 90,
+      fontSizePt: 8.5,
+      fontStyle: "normal",
+      color: darkNavy,
+      lineHeightFactor: 1.25,
+    });
 
     const qty = Number(item.quantity) || 1;
     doc.text(String(qty), 130, textBaseY, { align: "center" });
@@ -591,7 +642,12 @@ async function renderResellerInvoice(doc, order, orderNo) {
     doc.setFont("helvetica", "bold");
     doc.setFontSize(9);
     doc.setTextColor(...neutralDark);
-    doc.text(`Fulfilled On Behalf Of: ${storeName}`, 14, 28.5);
+    drawSmartText(doc, `Fulfilled On Behalf Of: ${storeName}`, 14, 28.5, {
+      maxWidthMm: 105,
+      fontSizePt: 9,
+      fontStyle: "bold",
+      color: neutralDark,
+    });
     if (storePhone) {
       doc.setFont("helvetica", "normal");
       doc.setFontSize(8);
@@ -618,49 +674,87 @@ async function renderResellerInvoice(doc, order, orderNo) {
   doc.setLineWidth(0.4);
   doc.line(14, 37, 196, 37);
 
+  const textYStart = 53;
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8.2);
+  const resNameMaxW = 91 - doc.getTextWidth("Recipient Name: ");
+  const resDistMaxW = 91 - doc.getTextWidth("District / Area: ");
+  const resAddrMaxW = 91 - doc.getTextWidth("Shipping Address: ");
+
+  const resNameLines = splitSmartText(doc, customerName, resNameMaxW, { fontSizePt: 8.2, fontStyle: "bold" });
+  const resDistLines = splitSmartText(doc, district, resDistMaxW, { fontSizePt: 8.2, fontStyle: "bold" });
+  const resAddrLines = splitSmartText(doc, address, resAddrMaxW, { fontSizePt: 8.2, fontStyle: "bold" });
+
+  const resNameBlockH = Math.max(4.6, resNameLines.length * 4.1);
+  const resPhoneBlockH = 4.6;
+  const resDistBlockH = Math.max(4.6, resDistLines.length * 4.1);
+  const resAddrBlockH = Math.max(4.6, resAddrLines.length * 4.1);
+  const resLeftBottom = textYStart + resNameBlockH + resPhoneBlockH + resDistBlockH + resAddrBlockH;
+  const resInfoHeight = Math.max(33, resLeftBottom - 41 + 2.5);
+
   // 3. Customer & Delivery Info Box
   doc.setFillColor(...lightBg);
-  doc.roundedRect(14, 41, 182, 33, 2, 2, "F");
+  doc.roundedRect(14, 41, 182, resInfoHeight, 2, 2, "F");
   doc.setDrawColor(...borderLine);
-  doc.roundedRect(14, 41, 182, 33, 2, 2, "D");
+  doc.roundedRect(14, 41, 182, resInfoHeight, 2, 2, "D");
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(8.5);
   doc.setTextColor(...neutralDark);
   doc.text("DELIVERY & RECIPIENT DETAILS:", 19, 47);
 
-  const textYStart = 53;
+  let resFieldY = textYStart;
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8.2);
   doc.setTextColor(...neutralGray);
-  doc.text("Recipient Name: ", 19, textYStart);
+  doc.text("Recipient Name: ", 19, resFieldY);
   doc.setFont("helvetica", "bold");
   doc.setTextColor(...neutralDark);
-  doc.text(customerName, 19 + doc.getTextWidth("Recipient Name: "), textYStart);
+  drawSmartText(doc, customerName, 19 + doc.getTextWidth("Recipient Name: "), resFieldY, {
+    maxWidthMm: resNameMaxW,
+    fontSizePt: 8.2,
+    fontStyle: "bold",
+    color: neutralDark,
+  });
+  resFieldY += resNameBlockH;
 
   doc.setFont("helvetica", "normal");
   doc.setTextColor(...neutralGray);
-  doc.text("Contact Number: ", 19, textYStart + 4.5);
+  doc.text("Contact Number: ", 19, resFieldY);
   doc.setFont("helvetica", "bold");
   doc.setTextColor(...neutralDark);
-  doc.text(phone, 19 + doc.getTextWidth("Contact Number: "), textYStart + 4.5);
+  drawSmartText(doc, phone, 19 + doc.getTextWidth("Contact Number: "), resFieldY, {
+    maxWidthMm: 91 - doc.getTextWidth("Contact Number: "),
+    fontSizePt: 8.2,
+    fontStyle: "bold",
+    color: neutralDark,
+  });
+  resFieldY += resPhoneBlockH;
 
   doc.setFont("helvetica", "normal");
   doc.setTextColor(...neutralGray);
-  doc.text("District / Area: ", 19, textYStart + 9);
+  doc.text("District / Area: ", 19, resFieldY);
   doc.setFont("helvetica", "bold");
   doc.setTextColor(...neutralDark);
-  doc.text(district, 19 + doc.getTextWidth("District / Area: "), textYStart + 9);
+  drawSmartText(doc, district, 19 + doc.getTextWidth("District / Area: "), resFieldY, {
+    maxWidthMm: resDistMaxW,
+    fontSizePt: 8.2,
+    fontStyle: "bold",
+    color: neutralDark,
+  });
+  resFieldY += resDistBlockH;
 
   doc.setFont("helvetica", "normal");
   doc.setTextColor(...neutralGray);
-  doc.text("Shipping Address: ", 19, textYStart + 13.5);
+  doc.text("Shipping Address: ", 19, resFieldY);
   doc.setFont("helvetica", "bold");
   doc.setTextColor(...neutralDark);
-  doc.text(address.slice(0, 48), 19 + doc.getTextWidth("Shipping Address: "), textYStart + 13.5);
-  if (address.length > 48) {
-    doc.text(address.slice(48, 96), 19, textYStart + 17.5);
-  }
+  drawSmartText(doc, address, 19 + doc.getTextWidth("Shipping Address: "), resFieldY, {
+    maxWidthMm: resAddrMaxW,
+    fontSizePt: 8.2,
+    fontStyle: "bold",
+    color: neutralDark,
+  });
 
   // Right Side Payment Note
   doc.setFont("helvetica", "bold");
@@ -670,7 +764,7 @@ async function renderResellerInvoice(doc, order, orderNo) {
   doc.setFont("helvetica", "normal");
   doc.setTextColor(...neutralGray);
   doc.text("Method: Cash on Delivery", 114, textYStart + 4.5);
-  doc.text("Currency: BDT (৳)", 114, textYStart + 9);
+  doc.text("Currency: BDT (Tk)", 114, textYStart + 9);
   doc.text("Handling: Standard Shipping", 114, textYStart + 13.5);
 
   // QR Code (Neutral verification reference, NO LIORA text)
@@ -696,7 +790,7 @@ async function renderResellerInvoice(doc, order, orderNo) {
   }
 
   // 4. Items Table
-  let tableY = 78;
+  let tableY = 41 + resInfoHeight + 4;
   doc.setFillColor(51, 65, 85); // Slate-700
   doc.rect(14, tableY, 182, 8, "F");
 
@@ -721,7 +815,7 @@ async function renderResellerInvoice(doc, order, orderNo) {
 
     const isEven = index % 2 === 0;
     const name = item.productName || item.name || "Product Item";
-    const itemLines = doc.splitTextToSize(name, 90);
+    const itemLines = splitSmartText(doc, name, 90, { fontSizePt: 8.5, fontStyle: "normal" });
     const lineCount = Array.isArray(itemLines) ? itemLines.length : 1;
     const basePrice = Number(item.price) || 0;
     const itemCustomerP = Number(item.customerPrice) || 0;
@@ -740,7 +834,13 @@ async function renderResellerInvoice(doc, order, orderNo) {
     doc.setTextColor(...neutralDark);
     const textBaseY = tableY + 5;
     doc.text(String(index + 1), 18, textBaseY);
-    doc.text(itemLines, 32, textBaseY);
+    drawSmartText(doc, name, 32, textBaseY, {
+      maxWidthMm: 90,
+      fontSizePt: 8.5,
+      fontStyle: "normal",
+      color: neutralDark,
+      lineHeightFactor: 1.25,
+    });
     doc.text(String(qty), 130, textBaseY, { align: "center" });
 
     doc.setFont("helvetica", "bold");
@@ -887,45 +987,72 @@ async function renderWholesaleInvoice(doc, order, orderNo) {
   doc.line(14, 37, 196, 37);
 
   // 3. Wholesale Client Details Box
+  const textYStart = 53;
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8.2);
+  const fullDest = [address, district].filter(Boolean).join(", ");
+  const wsAddrMaxW = 97 - doc.getTextWidth("Delivery Destination: ");
+  const wsAddrLines = splitSmartText(doc, fullDest, wsAddrMaxW, { fontSizePt: 8.2, fontStyle: "bold" });
+  const wsBoxHeight = Math.max(33, (textYStart + 13.5 + Math.max(4.5, wsAddrLines.length * 4.1)) - 41 + 2.5);
+
   doc.setFillColor(248, 250, 252);
-  doc.roundedRect(14, 41, 182, 33, 2, 2, "F");
+  doc.roundedRect(14, 41, 182, wsBoxHeight, 2, 2, "F");
   doc.setDrawColor(...borderLine);
-  doc.roundedRect(14, 41, 182, 33, 2, 2, "D");
+  doc.roundedRect(14, 41, 182, wsBoxHeight, 2, 2, "D");
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(8.5);
   doc.setTextColor(...wholesaleNavy);
   doc.text("WHOLESALE BUYER & BUSINESS DETAILS:", 19, 47);
 
-  const textYStart = 53;
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8.2);
   doc.setTextColor(...textMuted);
   doc.text("Business / Trader: ", 19, textYStart);
   doc.setFont("helvetica", "bold");
   doc.setTextColor(...wholesaleNavy);
-  doc.text(businessName, 19 + doc.getTextWidth("Business / Trader: "), textYStart);
+  drawSmartText(doc, businessName, 19 + doc.getTextWidth("Business / Trader: "), textYStart, {
+    maxWidthMm: 97 - doc.getTextWidth("Business / Trader: "),
+    fontSizePt: 8.2,
+    fontStyle: "bold",
+    color: wholesaleNavy,
+  });
 
   doc.setFont("helvetica", "normal");
   doc.setTextColor(...textMuted);
   doc.text("Contact Person: ", 19, textYStart + 4.5);
   doc.setFont("helvetica", "bold");
   doc.setTextColor(...wholesaleNavy);
-  doc.text(`${customerName} (${phone})`, 19 + doc.getTextWidth("Contact Person: "), textYStart + 4.5);
+  drawSmartText(doc, `${customerName} (${phone})`, 19 + doc.getTextWidth("Contact Person: "), textYStart + 4.5, {
+    maxWidthMm: 97 - doc.getTextWidth("Contact Person: "),
+    fontSizePt: 8.2,
+    fontStyle: "bold",
+    color: wholesaleNavy,
+  });
 
   doc.setFont("helvetica", "normal");
   doc.setTextColor(...textMuted);
   doc.text("Trade License / Ref: ", 19, textYStart + 9);
   doc.setFont("helvetica", "bold");
   doc.setTextColor(...wholesaleNavy);
-  doc.text(tradeLicense, 19 + doc.getTextWidth("Trade License / Ref: "), textYStart + 9);
+  drawSmartText(doc, tradeLicense, 19 + doc.getTextWidth("Trade License / Ref: "), textYStart + 9, {
+    maxWidthMm: 97 - doc.getTextWidth("Trade License / Ref: "),
+    fontSizePt: 8.2,
+    fontStyle: "bold",
+    color: wholesaleNavy,
+  });
 
   doc.setFont("helvetica", "normal");
   doc.setTextColor(...textMuted);
   doc.text("Delivery Destination: ", 19, textYStart + 13.5);
   doc.setFont("helvetica", "bold");
   doc.setTextColor(...wholesaleNavy);
-  doc.text(`${address}, ${district}`.slice(0, 52), 19 + doc.getTextWidth("Delivery Destination: "), textYStart + 13.5);
+  drawSmartText(doc, fullDest, 19 + doc.getTextWidth("Delivery Destination: "), textYStart + 13.5, {
+    maxWidthMm: wsAddrMaxW,
+    fontSizePt: 8.2,
+    fontStyle: "bold",
+    color: wholesaleNavy,
+  });
 
   // Right Side B2B Stats
   let totalOrderPcs = 0;
@@ -943,8 +1070,8 @@ async function renderWholesaleInvoice(doc, order, orderNo) {
   doc.text(`Total Volume: ${totalOrderPcs} Pieces (Pcs)`, 120, textYStart + 9);
   doc.text("Dispatch: Packed by Brand & Category", 120, textYStart + 13.5);
 
-  // 4. Products Table (Hierarchical Brand ➔ Category Grouping)
-  let tableY = 78;
+  // 4. Products Table (Hierarchical Brand -> Category Grouping)
+  let tableY = 41 + wsBoxHeight + 4;
   const drawTableHeader = (y) => {
     doc.setFillColor(...wholesaleNavy);
     doc.rect(14, y, 182, 8, "F");
@@ -987,7 +1114,7 @@ async function renderWholesaleInvoice(doc, order, orderNo) {
     doc.setFontSize(7.8);
     doc.setTextColor(...textMuted);
     doc.text(
-      `Total: ${bGroup.totalPcs} Pcs  |  Subtotal: ৳${bGroup.subtotal.toLocaleString()}`,
+      `Total: ${bGroup.totalPcs} Pcs  |  Subtotal: Tk ${bGroup.subtotal.toLocaleString()}`,
       191,
       tableY + 4.6,
       { align: "right" }
@@ -1008,7 +1135,7 @@ async function renderWholesaleInvoice(doc, order, orderNo) {
       doc.setFont("helvetica", "bold");
       doc.setFontSize(7.8);
       doc.setTextColor(...wholesaleBlue);
-      doc.text(`◆ Category: ${cGroup.categoryName} (${cGroup.totalPcs} Pcs)`, 20, tableY + 3.8);
+      doc.text(`Category: ${cGroup.categoryName} (${cGroup.totalPcs} Pcs)`, 20, tableY + 3.8);
       tableY += 5;
 
       // Products under this Category
@@ -1019,7 +1146,7 @@ async function renderWholesaleInvoice(doc, order, orderNo) {
         }
 
         const name = item.productName || item.name || "Product Item";
-        const itemLines = doc.splitTextToSize(name, 90);
+        const itemLines = splitSmartText(doc, name, 90, { fontSizePt: 8.2, fontStyle: "normal" });
         const lineCount = Array.isArray(itemLines) ? itemLines.length : 1;
         const price = Number(item.price) || 0;
         const qty = Number(item.quantity) || 1;
@@ -1039,12 +1166,18 @@ async function renderWholesaleInvoice(doc, order, orderNo) {
         const textBaseY = tableY + 4.8;
 
         doc.text(String(globalSerial++), 18, textBaseY);
-        doc.text(itemLines, 32, textBaseY);
+        drawSmartText(doc, name, 32, textBaseY, {
+          maxWidthMm: 90,
+          fontSizePt: 8.2,
+          fontStyle: "normal",
+          color: wholesaleNavy,
+          lineHeightFactor: 1.25,
+        });
         doc.text(`${qty} Pcs`, 130, textBaseY, { align: "center" });
 
         doc.setFont("helvetica", "bold");
-        doc.text(`৳${price.toLocaleString()}`, 160, textBaseY, { align: "right" });
-        doc.text(`৳${lineTotal.toLocaleString()}`, 191, textBaseY, { align: "right" });
+        doc.text(`Tk ${price.toLocaleString()}`, 160, textBaseY, { align: "right" });
+        doc.text(`Tk ${lineTotal.toLocaleString()}`, 191, textBaseY, { align: "right" });
 
         doc.setDrawColor(...borderLine);
         doc.setLineWidth(0.2);
@@ -1078,13 +1211,13 @@ async function renderWholesaleInvoice(doc, order, orderNo) {
   doc.setTextColor(...textMuted);
   doc.text("Wholesale Subtotal:", summaryX, currentSummaryY + 4.5);
   doc.setTextColor(...wholesaleNavy);
-  doc.text(`৳${subtotal.toLocaleString()}`, 191, currentSummaryY + 4.5, { align: "right" });
+  doc.text(`Tk ${subtotal.toLocaleString()}`, 191, currentSummaryY + 4.5, { align: "right" });
   currentSummaryY += 5.5;
 
   doc.setTextColor(...textMuted);
   doc.text("Cargo / Transport Fee:", summaryX, currentSummaryY + 4.5);
   doc.setTextColor(...wholesaleNavy);
-  doc.text(deliveryCharge > 0 ? `৳${deliveryCharge.toLocaleString()}` : "FREE / Included", 191, currentSummaryY + 4.5, { align: "right" });
+  doc.text(deliveryCharge > 0 ? `Tk ${deliveryCharge.toLocaleString()}` : "FREE / Included", 191, currentSummaryY + 4.5, { align: "right" });
   currentSummaryY += 5.5;
 
   currentSummaryY += 2;
@@ -1100,7 +1233,7 @@ async function renderWholesaleInvoice(doc, order, orderNo) {
   doc.setTextColor(...wholesaleNavy);
   doc.text("Net Wholesale Total:", summaryX, currentSummaryY + 6.8);
   doc.setTextColor(...wholesaleBlue);
-  doc.text(`৳${total.toLocaleString()}`, 191, currentSummaryY + 6.8, { align: "right" });
+  doc.text(`Tk ${total.toLocaleString()}`, 191, currentSummaryY + 6.8, { align: "right" });
 
   // Wholesale Policy & Dispatch Notes (Left side)
   const leftBoxY = summaryStartY + 2;

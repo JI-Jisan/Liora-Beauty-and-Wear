@@ -70,7 +70,14 @@ export async function GET(req) {
       .limit(50)
       .lean();
 
-    return NextResponse.json({ success: true, coupons });
+    return NextResponse.json(
+      { success: true, coupons },
+      {
+        headers: {
+          "Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600",
+        },
+      }
+    );
   } catch (error) {
     console.error("Campus coupon public API error:", error);
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });

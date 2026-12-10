@@ -222,12 +222,29 @@ export default function AdminOrders({ onOrderUpdated }) {
     fetchOrders(false);
     fetchSteadfastBalance();
 
-    // 20 seconds background polling for live order updates
-    const timer = setInterval(() => {
-      fetchOrders(true);
-    }, 20000);
+    // Pause background polling when tab is hidden to save Vercel CPU & DB queries
+    const pollIfVisible = () => {
+      if (typeof document === "undefined" || document.visibilityState === "visible") {
+        fetchOrders(true);
+      }
+    };
 
-    return () => clearInterval(timer);
+    const timer = setInterval(pollIfVisible, 60000);
+    const onVisChange = () => {
+      if (document.visibilityState === "visible") {
+        fetchOrders(true);
+      }
+    };
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVisChange);
+    }
+
+    return () => {
+      clearInterval(timer);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisChange);
+      }
+    };
   }, [soundEnabled]);
 
   const updateStatus = async (id, status) => {

@@ -74,21 +74,24 @@ export default function AdminMarketingPage() {
     loadInitialData();
   }, []);
 
-  // Poll Auto-Pilot status every 8 seconds
+  // Poll Auto-Pilot status only while tab is active (saves Vercel CPU invocations)
   useEffect(() => {
     async function checkStatus() {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") {
+        return;
+      }
       try {
         const res = await fetch(`${API_BASE_URL}/api/marketing/autopilot-status`);
         const json = await res.json();
         if (json.success) {
           setAutoPilotStatus(json.status);
         }
-      } catch (e) {
+      } catch {
         // silent
       }
     }
     checkStatus();
-    const interval = setInterval(checkStatus, 8000);
+    const interval = setInterval(checkStatus, 45000);
     return () => clearInterval(interval);
   }, []);
 

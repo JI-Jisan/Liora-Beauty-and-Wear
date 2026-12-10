@@ -42,7 +42,7 @@ export default function FlashSale({
   const [addedIds, setAddedIds] = useState([]);
 
   useEffect(() => {
-    fetch(`${API_BASE_URL}/api/products`)
+    fetch(`${API_BASE_URL}/api/products?limit=24`)
       .then((res) => res.json())
       .then((data) => {
         if (Array.isArray(data) && data.length > 0) {

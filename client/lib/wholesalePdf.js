@@ -1,5 +1,10 @@
 import { jsPDF } from "jspdf";
 import { getWholesalePrice } from "./price";
+import {
+  ensurePdfBanglaFontLoaded,
+  drawSmartText,
+  splitSmartText,
+} from "./pdfBanglaText";
 
 /**
  * Converts an image URL to a scaled-down Base64 JPEG data URL
@@ -143,6 +148,8 @@ export async function generateWholesalePdf({
   if (!items || items.length === 0) {
     throw new Error("No products selected for quotation.");
   }
+
+  await ensurePdfBanglaFontLoaded();
 
   const isBrandFirst = groupBy !== "category";
 
@@ -347,15 +354,25 @@ export async function generateWholesalePdf({
     doc.setFont("helvetica", "bold");
     doc.setFontSize(9.5);
     doc.setTextColor(...colorDark);
-    doc.text(clientName, marginX + 4, clientY + 11.5);
+    drawSmartText(doc, clientName, marginX + 4, clientY + 11.5, {
+      maxWidthMm: 78,
+      fontSizePt: 9.5,
+      fontStyle: "bold",
+      color: colorDark,
+    });
 
     if (clientPhone || clientAddress) {
       doc.setFont("helvetica", "normal");
       doc.setFontSize(8);
       doc.setTextColor(...colorMuted);
       const contactStr = [clientPhone, clientAddress].filter(Boolean).join("  |  ");
-      const safeContact = doc.splitTextToSize(contactStr, 95)[0];
-      doc.text(safeContact, 192, clientY + 9, { align: "right" });
+      const safeLines = splitSmartText(doc, contactStr, 95, { fontSizePt: 8, fontStyle: "normal" });
+      drawSmartText(doc, safeLines[0] || "", 192, clientY + 9, {
+        align: "right",
+        fontSizePt: 8,
+        fontStyle: "normal",
+        color: colorMuted,
+      });
     }
 
     // ⭐ HIGHLIGHT SAVINGS & INVOICE SUMMARY BANNER
@@ -547,7 +564,7 @@ export async function generateWholesalePdf({
         // Text wrapping for product name
         doc.setFont("helvetica", "bold");
         doc.setFontSize(8);
-        const titleLines = doc.splitTextToSize(item.name, 50);
+        const titleLines = splitSmartText(doc, item.name, 50, { fontSizePt: 8, fontStyle: "bold" });
         const titleHeight = titleLines.length * 3.8;
         const rowHeight = Math.max(rowMinHeight, titleHeight + 7);
 
@@ -615,7 +632,13 @@ export async function generateWholesalePdf({
         doc.setFont("helvetica", "bold");
         doc.setFontSize(8);
         doc.setTextColor(...colorDark);
-        doc.text(titleLines, textX, currentY + 5);
+        drawSmartText(doc, item.name, textX, currentY + 5, {
+          maxWidthMm: 50,
+          fontSizePt: 8,
+          fontStyle: "bold",
+          color: colorDark,
+          lineHeightFactor: 1.32,
+        });
 
         const detailTag = isBrandFirst ? item.categoryName : item.brandName;
         if (detailTag) {
