@@ -3,9 +3,11 @@ import { connectToDatabase } from "@/lib/db";
 import { Order } from "@/lib/models";
 import { getAdminFromRequest } from "@/lib/adminGuard";
 import { getPathaoOrderInfo } from "@/lib/pathao";
+import { applyPathaoOrderStatusUpdate } from "@/lib/pathaoSync";
 
 export const runtime = "nodejs";
 
+// Single parcel live status check & sync
 export async function GET(req) {
   const admin = getAdminFromRequest(req);
   if (!admin) {
@@ -26,22 +28,87 @@ export async function GET(req) {
       await connectToDatabase();
       const order = await Order.findById(orderId);
       if (order) {
-        if (!order.courierDetails) order.courierDetails = { courierName: "Pathao" };
-        order.courierDetails.courierStatus = info.orderStatus || order.courierDetails.courierStatus;
-        order.courierDetails.lastSyncedAt = new Date();
-        const slug = String(info.orderStatusSlug || info.orderStatus || "").toLowerCase();
-        if (slug.includes("delivered") && !slug.includes("fail") && !slug.includes("return")) {
-          order.status = "Delivered";
-        } else if (slug.includes("return") || slug.includes("cancel")) {
-          order.status = "Cancelled";
-        }
-        await order.save();
+        await applyPathaoOrderStatusUpdate(order, {
+          consignmentId: code,
+          rawStatus: info.orderStatusSlug || info.orderStatus,
+        });
       }
     }
 
     return NextResponse.json(info);
   } catch (err) {
     console.error("Pathao track error:", err);
+    return NextResponse.json(
+      { success: false, message: err.message },
+      { status: 500 }
+    );
+  }
+}
+
+// Batch auto-sync ALL active Shipped Pathao orders (auto-updates Delivered / Returned)
+export async function POST(req) {
+  const admin = getAdminFromRequest(req);
+  if (!admin) {
+    return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+  }
+
+  try {
+    await connectToDatabase();
+    const activeShipped = await Order.find({
+      isDeleted: { $ne: true },
+      status: "Shipped",
+      "courierDetails.courierName": "Pathao",
+      $or: [
+        { "courierDetails.consignmentId": { $exists: true, $ne: "" } },
+        { "courierDetails.trackingCode": { $exists: true, $ne: "" } },
+      ],
+    })
+      .sort({ createdAt: -1 })
+      .limit(40);
+
+    let syncedCount = 0;
+    let deliveredCount = 0;
+    let returnedCount = 0;
+
+    // Query Pathao in clean batches of 5
+    const concurrency = 5;
+    for (let i = 0; i < activeShipped.length; i += concurrency) {
+      const batch = activeShipped.slice(i, i + concurrency);
+      await Promise.all(
+        batch.map(async (order) => {
+          const cid = order.courierDetails?.consignmentId || order.courierDetails?.trackingCode;
+          if (!cid) return;
+          const info = await getPathaoOrderInfo(cid).catch(() => null);
+          if (!info?.success) return;
+
+          const prevStatus = order.status;
+          await applyPathaoOrderStatusUpdate(order, {
+            consignmentId: cid,
+            rawStatus: info.orderStatusSlug || info.orderStatus,
+          });
+          syncedCount++;
+          if (prevStatus !== "Delivered" && order.status === "Delivered") {
+            deliveredCount++;
+          } else if (prevStatus !== "Cancelled" && order.status === "Cancelled") {
+            returnedCount++;
+          }
+        })
+      );
+    }
+
+    return NextResponse.json({
+      success: true,
+      checked: activeShipped.length,
+      syncedCount,
+      deliveredCount,
+      returnedCount,
+      message:
+        syncedCount === 0
+          ? "কোনো অ্যাক্টিভ Pathao কনসাইনমেন্ট পাওয়া যায়নি।"
+          : `✅ ${syncedCount}টি Pathao পার্সেল চেক সম্পন্ন (Delivered: ${deliveredCount}, Return/Cancel: ${returnedCount})`,
+    });
+  } catch (err) {
+    console.error("Pathao batch sync error:", err);
     return NextResponse.json(
       { success: false, message: err.message },
       { status: 500 }

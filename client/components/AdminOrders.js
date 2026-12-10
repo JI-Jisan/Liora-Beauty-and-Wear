@@ -277,6 +277,31 @@ export default function AdminOrders({ onOrderUpdated }) {
     }
   };
 
+  const [syncingAllPathao, setSyncingAllPathao] = useState(false);
+
+  const handleSyncAllPathaoOrders = async () => {
+    try {
+      setSyncingAllPathao(true);
+      setMessage("🐆 Pathao থেকে সব অ্যাক্টিভ অর্ডারের স্ট্যাটাস সিঙ্ক হচ্ছে...");
+      const res = await fetch("/api/admin/courier/pathao/track", {
+        method: "POST",
+        headers: getAuthHeaders(),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.message || "সিঙ্ক করা যায়নি");
+      }
+      setMessage(data.message || "✅ Pathao স্ট্যাটাস সিঙ্ক সম্পন্ন!");
+      if (data.syncedCount > 0) {
+        fetchOrders(true);
+      }
+    } catch (err) {
+      setMessage(`❌ ${err.message || "Pathao সিঙ্ক ব্যর্থ"}`);
+    } finally {
+      setSyncingAllPathao(false);
+    }
+  };
+
   const handleSyncPathaoStatus = async (order) => {
     const code = order?.courierDetails?.consignmentId || order?.courierDetails?.trackingCode;
     if (!code) return;
@@ -288,19 +313,7 @@ export default function AdminOrders({ onOrderUpdated }) {
       );
       const data = await res.json();
       if (res.ok && data?.success) {
-        setOrders((prev) =>
-          prev.map((ord) =>
-            ord._id === order._id
-              ? {
-                  ...ord,
-                  courierDetails: {
-                    ...ord.courierDetails,
-                    courierStatus: data.orderStatus || ord.courierDetails?.courierStatus,
-                  },
-                }
-              : ord
-          )
-        );
+        fetchOrders(true);
         setMessage(`🔄 Pathao স্ট্যাটাস আপডেট: ${data.orderStatus || "Synced"}`);
       } else {
         setMessage(data?.message || "স্ট্যাটাস পাওয়া যায়নি");
@@ -928,12 +941,12 @@ export default function AdminOrders({ onOrderUpdated }) {
           >
             {soundEnabled ? "🔊 Sound ON" : "🔇 Sound OFF"}
           </button>
-          {/* 🐆 Pathao Courier Live Store Badge */}
+          {/* 🐆 Pathao Courier Live Store Badge + 1-Click Sync */}
           <div
             style={{
               display: "inline-flex",
               alignItems: "center",
-              gap: "6px",
+              gap: "8px",
               padding: "9px 14px",
               borderRadius: "8px",
               background: "#fff1f2",
@@ -943,12 +956,30 @@ export default function AdminOrders({ onOrderUpdated }) {
               fontWeight: "800",
               whiteSpace: "nowrap",
             }}
-            title="Pathao Courier API Connected (Single + Bulk)"
+            title="Pathao Courier API Connected (Single + Bulk + Auto Webhook)"
           >
             <span>🐆 Pathao:</span>
             <span style={{ fontSize: "13px", fontWeight: "900", color: "#9f1239" }}>
               Store #516414 ● Live
             </span>
+            <button
+              type="button"
+              disabled={syncingAllPathao}
+              onClick={handleSyncAllPathaoOrders}
+              style={{
+                background: "#ffffff",
+                border: "1px solid #fda4af",
+                borderRadius: "6px",
+                padding: "2px 8px",
+                fontSize: "11px",
+                fontWeight: "800",
+                color: "#be123c",
+                cursor: syncingAllPathao ? "not-allowed" : "pointer",
+              }}
+              title="Pathao থেকে সব Shipped অর্ডারের Delivered / Return স্ট্যাটাস সিঙ্ক করুন"
+            >
+              {syncingAllPathao ? "⏳..." : "🔄 সিঙ্ক"}
+            </button>
           </div>
 
           <button
