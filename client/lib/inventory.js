@@ -96,6 +96,72 @@ export async function syncActiveOrdersCost(productId, purchasePrice) {
   return updatedCount;
 }
 
+/**
+ * যখন অ্যাডমিন Profit Matrix বা Product Edit থেকে রিসেলারের কেনা রেট (resellerPrice) আপডেট করেন,
+ * তখন অ্যাক্টিভ/অনিষ্পন্ন রিসেলার অর্ডারের (Pending/Confirmed/Shipped, unsettled) রেট ও রিসেলার লাভ অটো আপডেট করে।
+ */
+export async function syncActiveResellerOrdersPrice(productId, resellerPrice) {
+  const rPrice = Number(resellerPrice);
+  if (!productId || Number.isNaN(rPrice) || rPrice <= 0) return 0;
+
+  const pidStr = String(productId);
+  const openResellerOrders = await Order.find({
+    isDeleted: { $ne: true },
+    orderType: "reseller",
+    "resellerDetails.settledToWallet": { $ne: true },
+    status: {
+      $in: [
+        "Pending",
+        "Confirmed",
+        "Shipped",
+        "Processing",
+        "pending",
+        "confirmed",
+        "shipped",
+        "processing",
+      ],
+    },
+    "items.productId": productId,
+  });
+
+  let updatedCount = 0;
+  for (const ord of openResellerOrders) {
+    let changed = false;
+    let newSubtotal = 0;
+
+    for (const item of ord.items || []) {
+      const qty = Number(item.quantity) || 1;
+      if (String(item.productId) === pidStr) {
+        if (Number(item.price) !== rPrice) {
+          item.price = rPrice;
+          changed = true;
+        }
+        newSubtotal += rPrice * qty;
+      } else {
+        newSubtotal += (Number(item.price) || 0) * qty;
+      }
+    }
+
+    if (changed) {
+      const delivery = Number(ord.deliveryCharge) || 0;
+      const discount = Number(ord.discount) || 0;
+      ord.subtotal = newSubtotal;
+      ord.total = Math.max(0, newSubtotal + delivery - discount);
+
+      if (ord.resellerDetails) {
+        const cod = Number(ord.resellerDetails.customerCodAmount) || 0;
+        ord.resellerDetails.baseCost = newSubtotal;
+        ord.resellerDetails.deliveryFee = delivery;
+        ord.resellerDetails.resellerProfit = cod > 0 ? Math.max(0, cod - newSubtotal - delivery) : 0;
+      }
+
+      await ord.save();
+      updatedCount++;
+    }
+  }
+  return updatedCount;
+}
+
 /** একটা প্রোডাক্টের মোট available (সব batch এর remaining, fallback to product.stockQuantity) */
 export async function getAvailable(productId) {
   const match = { product: productId, remaining: { $gt: 0 } };

@@ -4,7 +4,7 @@ import { connectToDatabase } from "@/lib/db";
 import { Product, Category, Brand } from "@/lib/models";
 import { requireAdmin } from "@/lib/adminGuard";
 import { calculateSafeCampusPrice } from "@/lib/campusPricingHelper";
-import { syncProductBatchCost, syncActiveOrdersCost } from "@/lib/inventory";
+import { syncProductBatchCost, syncActiveOrdersCost, syncActiveResellerOrdersPrice } from "@/lib/inventory";
 import { invalidateSearchCatalog } from "@/lib/searchEngine";
 
 export const runtime = "nodejs";
@@ -389,7 +389,10 @@ export async function PATCH(req) {
     let updatedOrdersCount = 0;
     if (updates.purchasePrice !== undefined) {
       await syncProductBatchCost(productId, updated.purchasePrice);
-      updatedOrdersCount = await syncActiveOrdersCost(productId, updated.purchasePrice);
+      updatedOrdersCount += await syncActiveOrdersCost(productId, updated.purchasePrice);
+    }
+    if (updates.resellerPrice !== undefined && updated.resellerPrice > 0) {
+      updatedOrdersCount += await syncActiveResellerOrdersPrice(productId, updated.resellerPrice);
     }
 
     // Update or invalidate in-memory caches immediately

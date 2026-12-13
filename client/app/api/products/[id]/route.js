@@ -3,7 +3,7 @@ import { connectToDatabase } from "@/lib/db";
 import { Product } from "@/lib/models";
 import { getAdminFromRequest } from "@/lib/adminGuard";
 import { buildPayload } from "@/lib/productPayload";
-import { ensureProductBatchStock, syncProductBatchCost, syncActiveOrdersCost } from "@/lib/inventory";
+import { ensureProductBatchStock, syncProductBatchCost, syncActiveOrdersCost, syncActiveResellerOrdersPrice } from "@/lib/inventory";
 import { invalidateSearchCatalog } from "@/lib/searchEngine";
 export async function GET(req, { params }) {
   try {
@@ -68,6 +68,9 @@ export async function PUT(req, { params }) {
     } else if (payload.purchasePrice !== undefined) {
       await syncProductBatchCost(updated._id, updated.purchasePrice);
       await syncActiveOrdersCost(updated._id, updated.purchasePrice);
+    }
+    if (payload.resellerPrice !== undefined && updated.resellerPrice > 0) {
+      await syncActiveResellerOrdersPrice(updated._id, updated.resellerPrice);
     }
     invalidateSearchCatalog();
     return NextResponse.json(updated.toJSON());
