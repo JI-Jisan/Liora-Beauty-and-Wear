@@ -63,6 +63,8 @@ export async function POST(req) {
             await ResellerLedger.create({
               resellerUid: resCustomer.firebaseUid || resUid,
               resellerEmail: resCustomer.email,
+              orderId: order._id,
+              orderNumber: order.orderNumber || "",
               type: "profit_credit",
               amount: profit,
               balanceAfter: resCustomer.walletBalance,
@@ -71,6 +73,9 @@ export async function POST(req) {
             });
 
             order.resellerDetails.settledToWallet = true;
+            order.resellerDetails.settledAt = new Date();
+            order.resellerDetails.payoutStatus = "in_review";
+            order.markModified("resellerDetails");
           }
         }
       }

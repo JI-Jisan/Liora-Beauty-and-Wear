@@ -18,10 +18,16 @@ export default function ResellerPage() {
     ordersCount: 0,
     pendingProfit: 0,
     totalEarned: 0,
+    totalPaid: 0,
+    paidCount: 0,
+    pendingWithdrawalAmount: 0,
     orders: [],
+    payoutInvoices: [],
     ledger: [],
   });
   const [loadingWallet, setLoadingWallet] = useState(true);
+  const [orderEarningsFilter, setOrderEarningsFilter] = useState("all"); // 'all' | 'due' | 'paid' | 'upcoming'
+  const [selectedInvoiceModal, setSelectedInvoiceModal] = useState(null);
 
   // Products for dropship order builder
   const [products, setProducts] = useState([]);
@@ -446,7 +452,7 @@ export default function ResellerPage() {
               </div>
             </div>
 
-            {/* Reseller KPI Bar */}
+            {/* Reseller KPI Bar (Pathao-Style: পাবে vs পেয়েছে vs আসন্ন vs মোট আয়) */}
             <div
               style={{
                 display: "grid",
@@ -465,12 +471,17 @@ export default function ResellerPage() {
                 }}
               >
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <span style={{ fontSize: 12, fontWeight: 700, color: "#9f1239" }}>Available Wallet Balance</span>
-                  <span style={{ fontSize: 20 }}>💰</span>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: "#9f1239" }}>💰 এখন পাবেন (Payable)</span>
+                  <span style={{ fontSize: 20 }}>💳</span>
                 </div>
                 <div style={{ fontSize: 28, fontWeight: 900, color: "#881337", marginTop: 4 }}>
                   ৳{Number(walletData.walletBalance || 0).toLocaleString()}
                 </div>
+                {walletData.pendingWithdrawalAmount > 0 && (
+                  <div style={{ fontSize: 11, color: "#b45309", fontWeight: 700, marginTop: 2 }}>
+                    ⏳ ৳{Number(walletData.pendingWithdrawalAmount).toLocaleString()} উইথড্র প্রসেসিংয়ে আছে
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={() => setIsPayoutModalOpen(true)}
@@ -492,39 +503,21 @@ export default function ResellerPage() {
 
               <div
                 style={{
-                  background: "#ffffff",
+                  background: "linear-gradient(135deg, #ffffff, #f0fdf4)",
                   padding: "16px 18px",
                   borderRadius: 14,
-                  border: "1px solid #e2e8f0",
+                  border: "1.5px solid #bbf7d0",
                 }}
               >
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <span style={{ fontSize: 12, fontWeight: 700, color: "#64748b" }}>Pending Delivery Profit</span>
-                  <span style={{ fontSize: 20 }}>⏳</span>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: "#15803d" }}>✅ মোট পেয়েছেন (Total Paid)</span>
+                  <span style={{ fontSize: 20 }}>🏦</span>
                 </div>
-                <div style={{ fontSize: 28, fontWeight: 900, color: "#d97706", marginTop: 4 }}>
-                  ৳{Number(walletData.pendingProfit || 0).toLocaleString()}
+                <div style={{ fontSize: 28, fontWeight: 900, color: "#16a34a", marginTop: 4 }}>
+                  ৳{Number(walletData.totalPaid || 0).toLocaleString()}
                 </div>
-                <span style={{ fontSize: 11, color: "#b45309" }}>পার্সেল ডেলিভারি হলেই ব্যালেন্সে যোগ হবে</span>
-              </div>
-
-              <div
-                style={{
-                  background: "#ffffff",
-                  padding: "16px 18px",
-                  borderRadius: 14,
-                  border: "1px solid #e2e8f0",
-                }}
-              >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <span style={{ fontSize: 12, fontWeight: 700, color: "#64748b" }}>Total Dropship Orders</span>
-                  <span style={{ fontSize: 20 }}>📦</span>
-                </div>
-                <div style={{ fontSize: 28, fontWeight: 900, color: "#0f172a", marginTop: 4 }}>
-                  {walletData.ordersCount || 0}
-                </div>
-                <span style={{ fontSize: 11, color: "#059669", fontWeight: 700 }}>
-                  মোট আয়: ৳{Number(walletData.totalEarned || 0).toLocaleString()}
+                <span style={{ fontSize: 11, color: "#14532d", fontWeight: 700 }}>
+                  {walletData.paidCount || 0}টি পেমেন্ট ইনভয়েসে পরিশোধিত
                 </span>
               </div>
 
@@ -533,17 +526,37 @@ export default function ResellerPage() {
                   background: "#ffffff",
                   padding: "16px 18px",
                   borderRadius: 14,
+                  border: "1px solid #fde68a",
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: "#b45309" }}>⏳ আসন্ন আয় (কুরিয়ারে)</span>
+                  <span style={{ fontSize: 20 }}>🚚</span>
+                </div>
+                <div style={{ fontSize: 28, fontWeight: 900, color: "#d97706", marginTop: 4 }}>
+                  ৳{Number(walletData.pendingProfit || 0).toLocaleString()}
+                </div>
+                <span style={{ fontSize: 11, color: "#b45309" }}>পার্সেল ডেলিভারি হলেই ওয়ালেটে যোগ হবে</span>
+              </div>
+
+              <div
+                style={{
+                  background: "#ffffff",
+                  padding: "16px 18px",
+                  borderRadius: 14,
                   border: "1px solid #e2e8f0",
                 }}
               >
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <span style={{ fontSize: 12, fontWeight: 700, color: "#64748b" }}>Your Store Name on Label</span>
-                  <span style={{ fontSize: 20 }}>🏷️</span>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: "#64748b" }}>📈 সর্বমোট অর্জিত আয়</span>
+                  <span style={{ fontSize: 20 }}>📦</span>
                 </div>
-                <div style={{ fontSize: 18, fontWeight: 800, color: "#0f172a", marginTop: 8 }}>
-                  {walletData.resellerStoreName || profile?.resellerStoreName || "Official Reseller"}
+                <div style={{ fontSize: 28, fontWeight: 900, color: "#0f172a", marginTop: 4 }}>
+                  ৳{Number(walletData.totalEarned || 0).toLocaleString()}
                 </div>
-                <span style={{ fontSize: 11, color: "#64748b" }}>হোয়াইট-লেবেল চালানে এই নাম থাকবে</span>
+                <span style={{ fontSize: 11, color: "#475569", fontWeight: 700 }}>
+                  মোট {walletData.ordersCount || 0}টি অর্ডার • শপ: {walletData.resellerStoreName || profile?.resellerStoreName || "Reseller"}
+                </span>
               </div>
             </div>
 
@@ -818,92 +831,291 @@ export default function ResellerPage() {
               </form>
             </div>
 
-            {/* Orders & Ledger Tabs */}
+            {/* Orders & Commission Breakdown (Pathao-Style: কোন অর্ডারের জন্য কত টাকা পেলেন/পাবেন) */}
             <div style={{ background: "#ffffff", borderRadius: 16, border: "1px solid #cbd5e1", overflow: "hidden" }}>
-              <div style={{ padding: "14px 18px", background: "#f8fafc", borderBottom: "1px solid #e2e8f0" }}>
-                <h3 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: "#0f172a" }}>
-                  📦 আপনার ড্রপশিপ অর্ডার ও কমিশন হিস্ট্রি ({walletData.orders?.length || 0})
-                </h3>
+              <div style={{ padding: "14px 18px", background: "#f8fafc", borderBottom: "1px solid #e2e8f0", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: "#0f172a" }}>
+                    📦 কোন অর্ডারের জন্য কত টাকা পাবেন / পেয়েছেন ({walletData.orders?.length || 0})
+                  </h3>
+                  <p style={{ margin: "2px 0 0", fontSize: 11.5, color: "#64748b" }}>
+                    প্রতিটি অর্ডারের COD কালেকশন, কেনা রেট, ডেলিভারি ফি, আপনার নেট লাভ এবং পেমেন্ট স্ট্যাটাস
+                  </p>
+                </div>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  {[
+                    { id: "all", label: "সব অর্ডার" },
+                    { id: "due", label: "💰 পাবেন (ওয়ালেটে)" },
+                    { id: "paid", label: "✅ পরিশোধিত (Paid)" },
+                    { id: "upcoming", label: "⏳ আসন্ন (কুরিয়ারে)" },
+                  ].map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setOrderEarningsFilter(f.id)}
+                      style={{
+                        padding: "5px 12px",
+                        borderRadius: 16,
+                        fontSize: 11.5,
+                        fontWeight: 800,
+                        border: "1px solid #cbd5e1",
+                        background: orderEarningsFilter === f.id ? "#be123c" : "#fff",
+                        color: orderEarningsFilter === f.id ? "#fff" : "#475569",
+                        cursor: "pointer",
+                      }}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
               </div>
               <div style={{ overflowX: "auto" }}>
                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5, textAlign: "left" }}>
                   <thead style={{ background: "#f1f5f9", borderBottom: "1px solid #e2e8f0" }}>
                     <tr>
+                      <th style={{ padding: "10px 14px", fontWeight: 800 }}>তারিখ</th>
                       <th style={{ padding: "10px 14px", fontWeight: 800 }}>Order #</th>
-                      <th style={{ padding: "10px 14px", fontWeight: 800 }}>Customer Info</th>
-                      <th style={{ padding: "10px 14px", fontWeight: 800 }}>Product</th>
-                      <th style={{ padding: "10px 14px", fontWeight: 800, textAlign: "right" }}>Customer COD</th>
-                      <th style={{ padding: "10px 14px", fontWeight: 800, textAlign: "right" }}>Your Profit</th>
-                      <th style={{ padding: "10px 14px", fontWeight: 800, textAlign: "center" }}>Delivery Status</th>
+                      <th style={{ padding: "10px 14px", fontWeight: 800 }}>কাস্টমার ও প্রোডাক্ট</th>
+                      <th style={{ padding: "10px 14px", fontWeight: 800, textAlign: "right" }}>COD</th>
+                      <th style={{ padding: "10px 14px", fontWeight: 800, textAlign: "right" }}>কেনা + ডেলিভারি</th>
+                      <th style={{ padding: "10px 14px", fontWeight: 800, textAlign: "right" }}>আপনার আয়</th>
+                      <th style={{ padding: "10px 14px", fontWeight: 800, textAlign: "center" }}>ডেলিভারি & পেমেন্ট স্ট্যাটাস</th>
                     </tr>
                   </thead>
                   <tbody>
                     {loadingWallet ? (
                       <tr>
-                        <td colSpan={6} style={{ padding: 24, textAlign: "center", color: "#64748b" }}>
+                        <td colSpan={7} style={{ padding: 24, textAlign: "center", color: "#64748b" }}>
                           লোড হচ্ছে...
                         </td>
                       </tr>
-                    ) : walletData.orders?.length === 0 ? (
-                      <tr>
-                        <td colSpan={6} style={{ padding: 24, textAlign: "center", color: "#64748b" }}>
-                          এখনো কোনো ড্রপশিপ অর্ডার নেই। উপরের ফর্ম দিয়ে প্রথম অর্ডার বুকিং করুন।
-                        </td>
-                      </tr>
-                    ) : (
-                      walletData.orders.map((ord) => (
-                        <tr key={ord._id} style={{ borderBottom: "1px solid #f1f5f9" }}>
-                          <td style={{ padding: "12px 14px", fontWeight: 800, color: "#0284c7" }}>
-                            {ord.orderNumber}
-                          </td>
-                          <td style={{ padding: "12px 14px" }}>
-                            <div style={{ fontWeight: 700, color: "#0f172a" }}>{ord.customerName}</div>
-                            <div style={{ fontSize: 11, color: "#64748b" }}>📞 {ord.phone}</div>
-                          </td>
-                          <td style={{ padding: "12px 14px" }}>
-                            {ord.items?.[0]?.productName || "Product"} (x{ord.items?.[0]?.quantity || 1})
-                          </td>
-                          <td style={{ padding: "12px 14px", textAlign: "right", fontWeight: 800 }}>
-                            ৳{ord.resellerDetails?.customerCodAmount || ord.total}
-                          </td>
-                          <td style={{ padding: "12px 14px", textAlign: "right", fontWeight: 900, color: "#16a34a" }}>
-                            ৳{ord.resellerDetails?.resellerProfit || 0}
-                          </td>
-                          <td style={{ padding: "12px 14px", textAlign: "center" }}>
-                            <span
-                              style={{
-                                padding: "3px 8px",
-                                borderRadius: 8,
-                                fontSize: 10.5,
-                                fontWeight: 800,
-                                background:
-                                  ord.status === "Delivered"
-                                    ? "#dcfce7"
-                                    : ord.status === "Shipped"
-                                    ? "#ede9fe"
-                                    : ord.status === "Cancelled"
-                                    ? "#fee2e2"
-                                    : "#fef3c7",
-                                color:
-                                  ord.status === "Delivered"
-                                    ? "#15803d"
-                                    : ord.status === "Shipped"
-                                    ? "#6d28d9"
-                                    : ord.status === "Cancelled"
-                                    ? "#b91c1c"
-                                    : "#b45309",
-                              }}
-                            >
-                              {ord.status}
-                            </span>
-                          </td>
-                        </tr>
-                      ))
-                    )}
+                    ) : (() => {
+                      const list = (walletData.orders || []).filter((ord) => {
+                        const ps = ord.resellerDetails?.payoutStatus || "pending_delivery";
+                        if (orderEarningsFilter === "due") return ["in_review", "due", "preparing"].includes(ps);
+                        if (orderEarningsFilter === "paid") return ps === "invoiced";
+                        if (orderEarningsFilter === "upcoming") return ps === "pending_delivery";
+                        return true;
+                      });
+                      if (list.length === 0) {
+                        return (
+                          <tr>
+                            <td colSpan={7} style={{ padding: 24, textAlign: "center", color: "#64748b" }}>
+                              এই ফিল্টারে কোনো ড্রপশিপ অর্ডার পাওয়া যায়নি।
+                            </td>
+                          </tr>
+                        );
+                      }
+                      return list.map((ord) => {
+                        const rd = ord.resellerDetails || {};
+                        const ps = rd.payoutStatus || "pending_delivery";
+                        const matchedInvoice = (walletData.payoutInvoices || []).find(
+                          (inv) =>
+                            String(inv._id) === String(rd.payoutInvoiceId || "") ||
+                            (rd.payoutReceiptNumber && inv.receiptNumber === rd.payoutReceiptNumber)
+                        );
+                        return (
+                          <tr key={ord._id} style={{ borderBottom: "1px solid #f1f5f9" }}>
+                            <td style={{ padding: "12px 14px", color: "#64748b", whiteSpace: "nowrap" }}>
+                              {new Date(ord.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
+                            </td>
+                            <td style={{ padding: "12px 14px", fontWeight: 800, color: "#0284c7" }}>
+                              {ord.orderNumber}
+                            </td>
+                            <td style={{ padding: "12px 14px" }}>
+                              <div style={{ fontWeight: 700, color: "#0f172a" }}>{ord.customerName}</div>
+                              <div style={{ fontSize: 11, color: "#64748b" }}>
+                                {ord.items?.[0]?.productName || "Product"} (x{ord.items?.[0]?.quantity || 1})
+                              </div>
+                            </td>
+                            <td style={{ padding: "12px 14px", textAlign: "right", fontWeight: 800 }}>
+                              ৳{rd.customerCodAmount || ord.total}
+                            </td>
+                            <td style={{ padding: "12px 14px", textAlign: "right", fontSize: 11.5, color: "#64748b" }}>
+                              ৳{rd.baseCost || ord.subtotal} + ৳{rd.deliveryFee ?? ord.deliveryCharge ?? 0}
+                            </td>
+                            <td style={{ padding: "12px 14px", textAlign: "right", fontWeight: 900, color: ord.status === "Cancelled" ? "#94a3b8" : "#16a34a" }}>
+                              ৳{ord.status === "Cancelled" ? 0 : (rd.resellerProfit || 0)}
+                            </td>
+                            <td style={{ padding: "12px 14px", textAlign: "center" }}>
+                              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
+                                <span
+                                  style={{
+                                    padding: "3px 8px",
+                                    borderRadius: 8,
+                                    fontSize: 10.5,
+                                    fontWeight: 800,
+                                    background:
+                                      ord.status === "Delivered"
+                                        ? "#dcfce7"
+                                        : ord.status === "Shipped"
+                                        ? "#ede9fe"
+                                        : ord.status === "Cancelled"
+                                        ? "#fee2e2"
+                                        : "#fef3c7",
+                                    color:
+                                      ord.status === "Delivered"
+                                        ? "#15803d"
+                                        : ord.status === "Shipped"
+                                        ? "#6d28d9"
+                                        : ord.status === "Cancelled"
+                                        ? "#b91c1c"
+                                        : "#b45309",
+                                  }}
+                                >
+                                  {ord.status}
+                                </span>
+                                {ps === "invoiced" ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => matchedInvoice && setSelectedInvoiceModal(matchedInvoice)}
+                                    style={{
+                                      background: "#dcfce7",
+                                      color: "#15803d",
+                                      border: "1px solid #86efac",
+                                      padding: "2px 8px",
+                                      borderRadius: 8,
+                                      fontSize: 10.5,
+                                      fontWeight: 800,
+                                      cursor: matchedInvoice ? "pointer" : "default",
+                                    }}
+                                  >
+                                    ✅ Paid {rd.payoutReceiptNumber ? `• ${rd.payoutReceiptNumber}` : ""}
+                                  </button>
+                                ) : ["in_review", "due", "preparing"].includes(ps) ? (
+                                  <span style={{ fontSize: 10.5, fontWeight: 800, color: "#be123c", background: "#fff1f2", padding: "2px 7px", borderRadius: 8, border: "1px solid #fecdd3" }}>
+                                    💰 ওয়ালেটে জমা (পাবেন)
+                                  </span>
+                                ) : ps === "pending_delivery" ? (
+                                  <span style={{ fontSize: 10.5, color: "#64748b" }}>⏳ ডেলিভারি বাকি</span>
+                                ) : null}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      });
+                    })()}
                   </tbody>
                 </table>
               </div>
             </div>
+
+            {/* Payout Invoices Section (কবে কত টাকা ও কোন কোন অর্ডারের টাকা পেয়েছেন) */}
+            {walletData.payoutInvoices && walletData.payoutInvoices.length > 0 && (
+              <div style={{ background: "#ffffff", borderRadius: 16, border: "1.5px solid #bbf7d0", overflow: "hidden", marginTop: 16 }}>
+                <div style={{ padding: "14px 18px", background: "#f0fdf4", borderBottom: "1px solid #bbf7d0" }}>
+                  <h3 style={{ margin: 0, fontSize: 15, fontWeight: 900, color: "#15803d" }}>
+                    🧾 আপনার পেমেন্ট ইনভয়েসসমূহ (ইনভয়েসে ক্লিক করে কোন অর্ডারের টাকা পেলেন দেখুন)
+                  </h3>
+                </div>
+                <div style={{ overflowX: "auto" }}>
+                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5, textAlign: "left" }}>
+                    <thead style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0" }}>
+                      <tr>
+                        <th style={{ padding: "10px 14px", fontWeight: 800 }}>পেমেন্ট তারিখ</th>
+                        <th style={{ padding: "10px 14px", fontWeight: 800 }}>Invoice #</th>
+                        <th style={{ padding: "10px 14px", fontWeight: 800, textAlign: "right" }}>টাকার পরিমাণ</th>
+                        <th style={{ padding: "10px 14px", fontWeight: 800 }}>মাধ্যম ও TrxID</th>
+                        <th style={{ padding: "10px 14px", fontWeight: 800 }}>স্ট্যাটাস</th>
+                        <th style={{ padding: "10px 14px", fontWeight: 800, textAlign: "center" }}>বিস্তারিত অর্ডার</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {walletData.payoutInvoices.map((inv) => (
+                        <tr key={inv._id} style={{ borderBottom: "1px solid #f1f5f9" }}>
+                          <td style={{ padding: "10px 14px", whiteSpace: "nowrap" }}>
+                            {new Date(inv.paidAt || inv.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+                          </td>
+                          <td style={{ padding: "10px 14px", fontWeight: 800, color: "#7c3aed" }}>
+                            {inv.receiptNumber || "Pending"}
+                          </td>
+                          <td style={{ padding: "10px 14px", textAlign: "right", fontWeight: 900, color: "#16a34a" }}>
+                            ৳{Number(inv.amountAbs || Math.abs(inv.amount || 0)).toLocaleString()}
+                          </td>
+                          <td style={{ padding: "10px 14px", fontFamily: "monospace" }}>
+                            <div>{inv.payoutMethod}: {inv.payoutAccount}</div>
+                            {inv.transactionId && <div style={{ fontSize: 11, color: "#15803d", fontWeight: 800 }}>TrxID: {inv.transactionId}</div>}
+                          </td>
+                          <td style={{ padding: "10px 14px" }}>
+                            <span style={{ fontWeight: 800, color: inv.status === "completed" ? "#15803d" : inv.status === "pending" ? "#d97706" : "#b91c1c" }}>
+                              {inv.status === "completed" ? "✅ Paid" : inv.status === "pending" ? "⏳ Pending" : "✕ Cancelled"}
+                            </span>
+                          </td>
+                          <td style={{ padding: "10px 14px", textAlign: "center" }}>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedInvoiceModal(inv)}
+                              style={{ background: "#eff6ff", color: "#1d4ed8", border: "1px solid #bfdbfe", padding: "4px 10px", borderRadius: 8, fontSize: 11.5, fontWeight: 800, cursor: "pointer" }}
+                            >
+                              📦 {inv.linkedOrders?.length || inv.ordersCount || 0}টি অর্ডার দেখুন
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {/* Reseller Invoice Order Breakdown Modal */}
+            {selectedInvoiceModal && (
+              <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.65)", zIndex: 9999, display: "flex", alignItems: "center", justifyContent: "center", padding: 14, overflowY: "auto" }}>
+                <div style={{ background: "#fff", width: "100%", maxWidth: 760, borderRadius: 16, padding: 22, boxShadow: "0 25px 60px rgba(0,0,0,0.3)", maxHeight: "88vh", overflowY: "auto" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid #e2e8f0", paddingBottom: 10, marginBottom: 14 }}>
+                    <div>
+                      <h3 style={{ margin: 0, fontSize: 16, fontWeight: 900, color: "#0f172a" }}>
+                        🧾 পেমেন্ট ইনভয়েস: {selectedInvoiceModal.receiptNumber || "Payout"}
+                      </h3>
+                      <p style={{ margin: "2px 0 0", fontSize: 12, color: "#64748b" }}>
+                        তারিখ: <b>{new Date(selectedInvoiceModal.paidAt || selectedInvoiceModal.createdAt).toLocaleString()}</b> • মোট পেলেন: <b style={{ color: "#16a34a" }}>৳{Number(selectedInvoiceModal.amountAbs || Math.abs(selectedInvoiceModal.amount || 0)).toLocaleString()}</b> • TrxID: <b style={{ fontFamily: "monospace" }}>{selectedInvoiceModal.transactionId || "—"}</b>
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedInvoiceModal(null)}
+                      style={{ background: "#f1f5f9", border: "1px solid #cbd5e1", borderRadius: 8, padding: "6px 12px", fontWeight: 800, cursor: "pointer" }}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                  <div style={{ overflowX: "auto", border: "1px solid #e2e8f0", borderRadius: 10 }}>
+                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, textAlign: "left" }}>
+                      <thead style={{ background: "#f1f5f9", borderBottom: "1px solid #e2e8f0" }}>
+                        <tr>
+                          <th style={{ padding: "8px 10px", fontWeight: 800 }}>Order #</th>
+                          <th style={{ padding: "8px 10px", fontWeight: 800 }}>তারিখ</th>
+                          <th style={{ padding: "8px 10px", fontWeight: 800 }}>কাস্টমার</th>
+                          <th style={{ padding: "8px 10px", fontWeight: 800, textAlign: "right" }}>COD</th>
+                          <th style={{ padding: "8px 10px", fontWeight: 800, textAlign: "right" }}>কেনা + ডেলিভারি</th>
+                          <th style={{ padding: "8px 10px", fontWeight: 800, textAlign: "right" }}>আপনার আয়</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(!selectedInvoiceModal.linkedOrders || selectedInvoiceModal.linkedOrders.length === 0) ? (
+                          <tr>
+                            <td colSpan={6} style={{ padding: 20, textAlign: "center", color: "#64748b" }}>
+                              এই পেমেন্টের সাথে কোনো আলাদা অর্ডার লিংক করা ছিল না।
+                            </td>
+                          </tr>
+                        ) : (
+                          selectedInvoiceModal.linkedOrders.map((o) => (
+                            <tr key={o._id} style={{ borderBottom: "1px solid #f1f5f9" }}>
+                              <td style={{ padding: "8px 10px", fontWeight: 800, color: "#0284c7" }}>{o.orderNumber}</td>
+                              <td style={{ padding: "8px 10px" }}>{new Date(o.createdAt).toLocaleDateString("en-GB")}</td>
+                              <td style={{ padding: "8px 10px" }}>{o.customerName}</td>
+                              <td style={{ padding: "8px 10px", textAlign: "right" }}>৳{o.resellerDetails?.customerCodAmount || o.total}</td>
+                              <td style={{ padding: "8px 10px", textAlign: "right" }}>৳{o.resellerDetails?.baseCost ?? o.subtotal} + ৳{o.resellerDetails?.deliveryFee ?? o.deliveryCharge ?? 0}</td>
+                              <td style={{ padding: "8px 10px", textAlign: "right", fontWeight: 900, color: "#16a34a" }}>৳{o.resellerDetails?.resellerProfit || 0}</td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* Payout & Ledger History Table */}
             <div style={{ background: "#ffffff", borderRadius: 16, border: "1px solid #cbd5e1", overflow: "hidden", marginTop: 16 }}>

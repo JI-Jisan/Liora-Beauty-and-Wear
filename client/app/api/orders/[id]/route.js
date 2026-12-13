@@ -208,6 +208,8 @@ export async function PUT(req, { params }) {
 
             if (!order.resellerDetails) order.resellerDetails = {};
             order.resellerDetails.settledToWallet = true;
+            order.resellerDetails.settledAt = new Date();
+            order.resellerDetails.payoutStatus = "in_review";
             order.markModified("resellerDetails");
           }
         }

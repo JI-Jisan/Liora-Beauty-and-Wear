@@ -32,42 +32,108 @@ export async function GET(req) {
 
     const cleanEmail = (customer.email || user.email || "").toLowerCase().trim();
 
-    // Fetch dropship orders
-    const orders = await Order.find({
-      $or: [
-        { "resellerDetails.resellerUid": user.uid },
-        { "resellerDetails.resellerEmail": cleanEmail },
-        { customerEmail: cleanEmail },
-      ],
-      orderType: "reseller",
-      isDeleted: { $ne: true },
-    })
-      .sort({ createdAt: -1 })
-      .limit(100)
-      .lean();
+    const [rawOrders, ledger] = await Promise.all([
+      Order.find({
+        $or: [
+          { "resellerDetails.resellerUid": user.uid },
+          { "resellerDetails.resellerEmail": cleanEmail },
+          { customerEmail: cleanEmail },
+        ],
+        orderType: "reseller",
+        isDeleted: { $ne: true },
+      })
+        .sort({ createdAt: -1 })
+        .limit(250)
+        .lean(),
+      ResellerLedger.find({
+        isDeleted: { $ne: true },
+        $or: [
+          { resellerUid: user.uid },
+          { resellerEmail: cleanEmail },
+        ],
+      })
+        .sort({ createdAt: -1 })
+        .limit(100)
+        .lean(),
+    ]);
 
-    // Fetch ledger
-    const ledger = await ResellerLedger.find({
-      $or: [
-        { resellerUid: user.uid },
-        { resellerEmail: cleanEmail },
-      ],
-    })
-      .sort({ createdAt: -1 })
-      .limit(50)
-      .lean();
-
-    // Calculate pending profit (orders shipped or pending that haven't delivered yet)
     let pendingProfit = 0;
     let totalEarned = 0;
-    orders.forEach((ord) => {
-      const p = Number(ord.resellerDetails?.resellerProfit) || 0;
-      if (ord.status === "Delivered") {
-        totalEarned += p;
-      } else if (ord.status !== "Cancelled") {
-        pendingProfit += p;
+    let unpaidDeliveredProfit = 0;
+
+    const ordersById = new Map();
+    const orders = rawOrders.map((ord) => {
+      const rd = ord.resellerDetails || {};
+      const p = Number(rd.resellerProfit) || 0;
+      const isCancelled = ord.status === "Cancelled";
+      const isInvoiced = !isCancelled && (rd.payoutStatus === "invoiced" || Boolean(rd.payoutInvoiceId));
+      const isSettled = !isCancelled && (Boolean(rd.settledToWallet) || ord.status === "Delivered");
+
+      let payoutStatus = "pending_delivery";
+      if (isCancelled) payoutStatus = "cancelled";
+      else if (isInvoiced) payoutStatus = "invoiced";
+      else if (isSettled) payoutStatus = rd.payoutStatus === "preparing" ? "preparing" : rd.payoutStatus === "in_review" ? "in_review" : "due";
+
+      if (!isCancelled) {
+        if (isSettled) {
+          totalEarned += p;
+          if (!isInvoiced) unpaidDeliveredProfit += p;
+        } else {
+          pendingProfit += p;
+        }
       }
+
+      const formatted = {
+        ...ord,
+        resellerDetails: {
+          ...rd,
+          customerCodAmount: Number(rd.customerCodAmount || ord.total || 0),
+          baseCost: Number(rd.baseCost ?? ord.subtotal ?? 0),
+          deliveryFee: Number(rd.deliveryFee ?? ord.deliveryCharge ?? 0),
+          resellerProfit: p,
+          payoutStatus,
+          payoutReceiptNumber: rd.payoutReceiptNumber || "",
+          paidAt: rd.paidAt || null,
+        },
+      };
+      ordersById.set(String(ord._id), formatted);
+      return formatted;
     });
+
+    let totalPaid = 0;
+    let paidCount = 0;
+    let pendingWithdrawalAmount = 0;
+
+    const payoutInvoices = ledger
+      .filter((l) => l.type === "payout_withdrawal")
+      .map((inv) => {
+        const amt = Math.abs(inv.amount || 0);
+        if (inv.status === "completed") {
+          totalPaid += amt;
+          paidCount++;
+        } else if (inv.status === "pending") {
+          pendingWithdrawalAmount += amt;
+        }
+        const paidIds = Array.isArray(inv.paidOrderIds) ? inv.paidOrderIds.map((x) => String(x)) : [];
+        const linkedOrders = [];
+        for (const oid of paidIds) {
+          const found = ordersById.get(oid);
+          if (found) linkedOrders.push(found);
+        }
+        // Fallback match by payoutInvoiceId if paidOrderIds wasn't populated
+        if (linkedOrders.length === 0) {
+          orders.forEach((o) => {
+            if (String(o.resellerDetails?.payoutInvoiceId || "") === String(inv._id)) {
+              linkedOrders.push(o);
+            }
+          });
+        }
+        return {
+          ...inv,
+          amountAbs: amt,
+          linkedOrders,
+        };
+      });
 
     return NextResponse.json({
       success: true,
@@ -80,8 +146,13 @@ export async function GET(req) {
       teamLeaderName: customer.teamLeaderName || "",
       ordersCount: orders.length,
       pendingProfit,
+      unpaidDeliveredProfit,
       totalEarned,
+      totalPaid,
+      paidCount,
+      pendingWithdrawalAmount,
       orders,
+      payoutInvoices,
       ledger,
     });
   } catch (err) {
