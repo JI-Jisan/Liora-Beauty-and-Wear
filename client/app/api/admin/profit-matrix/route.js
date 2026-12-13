@@ -4,9 +4,61 @@ import { connectToDatabase } from "@/lib/db";
 import { Product, Category, Brand } from "@/lib/models";
 import { requireAdmin } from "@/lib/adminGuard";
 import { calculateSafeCampusPrice } from "@/lib/campusPricingHelper";
-import { syncProductBatchCost } from "@/lib/inventory";
+import { syncProductBatchCost, syncActiveOrdersCost } from "@/lib/inventory";
+import { invalidateSearchCatalog } from "@/lib/searchEngine";
 
 export const runtime = "nodejs";
+
+// 60-second lightweight in-memory cache so Profit Matrix search/filter responds in <5ms
+let matrixCatalogCache = null;
+let matrixCategoriesCache = null;
+let matrixBrandsCache = null;
+let matrixCacheTime = 0;
+const MATRIX_CACHE_TTL_MS = 60 * 1000;
+
+function normalizeSearchStr(str) {
+  return String(str || "")
+    .toLowerCase()
+    .replace(/[-–—_.,:;!?'"()/\\|+]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+async function getCachedMatrixData() {
+  const now = Date.now();
+  if (matrixCatalogCache && matrixCategoriesCache && matrixBrandsCache && now - matrixCacheTime < MATRIX_CACHE_TTL_MS) {
+    return {
+      products: matrixCatalogCache,
+      categories: matrixCategoriesCache,
+      brands: matrixBrandsCache,
+    };
+  }
+
+  const [rawProducts, allCategories, allBrands] = await Promise.all([
+    Product.find({})
+      .select("name slug image images category brand purchasePrice originalPrice offerPrice pre1111OfferPrice is1111Applied ogerioPrice wholesalePrice wholesaleMinQty resellerPrice campusDiscountPct stockQuantity stockStatus inStock")
+      .populate("category", "name slug")
+      .populate("brand", "name slug wholesaleMarginPct")
+      .lean(),
+    Category.find({ isActive: { $ne: false } }).select("name slug").sort({ name: 1 }).lean(),
+    Brand.find({ isActive: { $ne: false } }).select("name slug wholesaleMarginPct").sort({ name: 1 }).lean(),
+  ]);
+
+  matrixCatalogCache = rawProducts.map((p) => ({
+    ...p,
+    _searchNorm: normalizeSearchStr(`${p.name || ""} ${p.brand?.name || ""} ${p.category?.name || ""}`),
+    _nameNorm: normalizeSearchStr(p.name || ""),
+  }));
+  matrixCategoriesCache = allCategories;
+  matrixBrandsCache = allBrands;
+  matrixCacheTime = Date.now();
+
+  return {
+    products: matrixCatalogCache,
+    categories: matrixCategoriesCache,
+    brands: matrixBrandsCache,
+  };
+}
 
 export async function GET(req) {
   try {
@@ -29,49 +81,52 @@ export async function GET(req) {
     const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
     const limit = Math.min(200, Math.max(10, parseInt(searchParams.get("limit") || "60", 10)));
 
-    // 1. Build Base Match Query
-    const query = {};
+    // 1. Load slim cached catalog (<5ms on subsequent searches/filters)
+    const { products: cachedProducts, categories: allCategories, brands: allBrands } = await getCachedMatrixData();
 
-    if (search) {
-      query.name = { $regex: search, $options: "i" };
-    }
-
+    let catIdFilter = null;
     if (category && category !== "all") {
       if (mongoose.Types.ObjectId.isValid(category)) {
-        query.category = new mongoose.Types.ObjectId(category);
+        catIdFilter = category;
       } else {
-        // Find category by name
-        const catDoc = await Category.findOne({ name: new RegExp(`^${category}$`, "i") }).lean();
-        if (catDoc) query.category = catDoc._id;
+        const catDoc = allCategories.find((c) => c.name.toLowerCase() === category.toLowerCase());
+        if (catDoc) catIdFilter = String(catDoc._id);
       }
     }
 
+    let brandIdFilter = null;
     if (brand && brand !== "all") {
       if (mongoose.Types.ObjectId.isValid(brand)) {
-        query.brand = new mongoose.Types.ObjectId(brand);
+        brandIdFilter = brand;
       } else {
-        const brandDoc = await Brand.findOne({
-          $or: [{ name: new RegExp(`^${brand}$`, "i") }, { slug: new RegExp(`^${brand}$`, "i") }],
-        }).lean();
-        if (brandDoc) query.brand = brandDoc._id;
+        const brandDoc = allBrands.find(
+          (b) => b.name.toLowerCase() === brand.toLowerCase() || (b.slug && b.slug.toLowerCase() === brand.toLowerCase())
+        );
+        if (brandDoc) brandIdFilter = String(brandDoc._id);
       }
     }
 
-    if (stockStatus && stockStatus !== "all") {
-      if (stockStatus === "in_stock") {
-        query.stockQuantity = { $gt: 5 };
-      } else if (stockStatus === "low_stock") {
-        query.stockQuantity = { $gt: 0, $lte: 5 };
-      } else if (stockStatus === "out_of_stock") {
-        query.stockQuantity = { $lte: 0 };
-      }
-    }
+    const searchNorm = normalizeSearchStr(search);
+    const searchTokens = searchNorm ? searchNorm.split(" ").filter(Boolean) : [];
 
-    // 2. Fetch Products
-    const rawProducts = await Product.find(query)
-      .populate("category", "name slug")
-      .populate("brand", "name slug wholesaleMarginPct")
-      .lean();
+    // 2. Fast in-memory filter across name/brand/category, category, brand, stock
+    const rawProducts = cachedProducts.filter((p) => {
+      if (catIdFilter && String(p.category?._id || p.category || "") !== catIdFilter) return false;
+      if (brandIdFilter && String(p.brand?._id || p.brand || "") !== brandIdFilter) return false;
+
+      const qty = Number(p.stockQuantity) || 0;
+      if (stockStatus === "in_stock" && qty <= 5) return false;
+      if (stockStatus === "low_stock" && (qty <= 0 || qty > 5)) return false;
+      if (stockStatus === "out_of_stock" && qty > 0) return false;
+
+      if (searchTokens.length > 0) {
+        const hay = p._searchNorm || "";
+        for (let i = 0; i < searchTokens.length; i++) {
+          if (!hay.includes(searchTokens[i])) return false;
+        }
+      }
+      return true;
+    });
 
     // 3. Enrich products with Live Profit & Margin Calculations based on active mode
     let enriched = rawProducts.map((p) => {
@@ -230,8 +285,15 @@ export async function GET(req) {
         ? parseFloat(((totalProjectedProfit / totalProjectedRevenue) * 100).toFixed(1))
         : 0;
 
-    // 6. Sorting
+    // 6. Sorting (prioritize exact/prefix search relevance first when searching with default sort)
     enriched.sort((a, b) => {
+      if (searchNorm && sortBy === "profit_desc") {
+        const aName = normalizeSearchStr(a.name);
+        const bName = normalizeSearchStr(b.name);
+        const aExact = aName.startsWith(searchNorm) ? 2 : aName.includes(searchNorm) ? 1 : 0;
+        const bExact = bName.startsWith(searchNorm) ? 2 : bName.includes(searchNorm) ? 1 : 0;
+        if (bExact !== aExact) return bExact - aExact;
+      }
       if (sortBy === "profit_desc") return b.unitProfit - a.unitProfit;
       if (sortBy === "profit_asc") return a.unitProfit - b.unitProfit;
       if (sortBy === "margin_desc") return b.profitMarginPct - a.profitMarginPct;
@@ -249,12 +311,6 @@ export async function GET(req) {
     const totalPages = Math.ceil(totalCount / limit) || 1;
     const startIndex = (page - 1) * limit;
     const paginatedProducts = enriched.slice(startIndex, startIndex + limit);
-
-    // 8. Categories and Brands for dropdown lists
-    const [allCategories, allBrands] = await Promise.all([
-      Category.find({ isActive: { $ne: false } }).select("name slug").sort({ name: 1 }).lean(),
-      Brand.find({ isActive: { $ne: false } }).select("name slug").sort({ name: 1 }).lean(),
-    ]);
 
     return NextResponse.json({
       success: true,
@@ -330,9 +386,22 @@ export async function PATCH(req) {
       return NextResponse.json({ success: false, error: "Product not found." }, { status: 404 });
     }
 
+    let updatedOrdersCount = 0;
     if (updates.purchasePrice !== undefined) {
       await syncProductBatchCost(productId, updated.purchasePrice);
+      updatedOrdersCount = await syncActiveOrdersCost(productId, updated.purchasePrice);
     }
+
+    // Update or invalidate in-memory caches immediately
+    if (matrixCatalogCache) {
+      const idx = matrixCatalogCache.findIndex((p) => String(p._id) === String(productId));
+      if (idx !== -1) {
+        matrixCatalogCache[idx] = { ...matrixCatalogCache[idx], ...updates };
+      } else {
+        matrixCatalogCache = null;
+      }
+    }
+    invalidateSearchCatalog();
 
     // Calculate updated profit metrics
     const purchasePrice = updated.purchasePrice || 0;
@@ -342,7 +411,10 @@ export async function PATCH(req) {
 
     return NextResponse.json({
       success: true,
-      message: `Pricing updated for "${updated.name}"!`,
+      updatedOrdersCount,
+      message: updatedOrdersCount > 0
+        ? `Pricing updated for "${updated.name}" (+ ${updatedOrdersCount} active order cost synced)!`
+        : `Pricing updated for "${updated.name}"!`,
       product: {
         _id: updated._id,
         purchasePrice: updated.purchasePrice,

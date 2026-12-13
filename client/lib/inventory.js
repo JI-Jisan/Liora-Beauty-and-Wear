@@ -1,4 +1,4 @@
-import { PurchaseBatch, Product } from "@/lib/models";
+import { PurchaseBatch, Product, Order } from "@/lib/models";
 
 const AUTO_BATCH_SUPPLIERS = [
   "",
@@ -35,6 +35,65 @@ export async function syncProductBatchCost(productId, purchasePrice) {
     },
     { $set: { unitCost: cost } }
   );
+}
+
+/**
+ * যখন অ্যাডমিন কেনা দাম আপডেট করেন, তখন অ্যাক্টিভ/রিসেন্ট অর্ডারের (Pending/Confirmed/Shipped)
+ * আইটেমের কেনা দাম ও মোট খরচ-ও (totalCost) সাথে সাথে আপডেট করে দেয়।
+ */
+export async function syncActiveOrdersCost(productId, purchasePrice) {
+  const cost = Number(purchasePrice);
+  if (!productId || Number.isNaN(cost) || cost < 0) return 0;
+
+  const pidStr = String(productId);
+  const openOrders = await Order.find({
+    isDeleted: { $ne: true },
+    status: {
+      $in: [
+        "Pending",
+        "Confirmed",
+        "Shipped",
+        "Processing",
+        "pending",
+        "confirmed",
+        "shipped",
+        "processing",
+      ],
+    },
+    "items.productId": productId,
+  });
+
+  let updatedCount = 0;
+  for (const ord of openOrders) {
+    let changed = false;
+    let newTotalCost = 0;
+
+    for (const item of ord.items || []) {
+      const qty = Number(item.quantity) || 1;
+      if (String(item.productId) === pidStr) {
+        if (Number(item.purchasePrice) !== cost || Number(item.costAtSale) !== cost) {
+          item.purchasePrice = cost;
+          item.costAtSale = cost;
+          if (Array.isArray(item.allocations)) {
+            for (const alloc of item.allocations) {
+              alloc.unitCost = cost;
+            }
+          }
+          changed = true;
+        }
+        newTotalCost += cost * qty;
+      } else {
+        newTotalCost += Number(item.purchasePrice || item.costAtSale || 0) * qty;
+      }
+    }
+
+    if (changed || Number(ord.totalCost) !== newTotalCost) {
+      ord.totalCost = newTotalCost;
+      await ord.save();
+      updatedCount++;
+    }
+  }
+  return updatedCount;
 }
 
 /** একটা প্রোডাক্টের মোট available (সব batch এর remaining, fallback to product.stockQuantity) */

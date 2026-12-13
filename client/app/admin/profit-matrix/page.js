@@ -38,6 +38,8 @@ export default function AdminProfitMatrixPage() {
 
   // Table container scroll state & ref for sticky header & back-to-top
   const tableContainerRef = useRef(null);
+  const fetchAbortRef = useRef(null);
+  const searchMountedRef = useRef(false);
   const [isScrolledDown, setIsScrolledDown] = useState(false);
 
   const handleTableScroll = () => {
@@ -52,11 +54,18 @@ export default function AdminProfitMatrixPage() {
     }
   };
 
-  // Fetch Matrix Data
-  const fetchMatrix = async () => {
+  // Fetch Matrix Data (aborts stale requests automatically for fast typing)
+  const fetchMatrix = async (overridePage = null) => {
+    if (fetchAbortRef.current) {
+      fetchAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    fetchAbortRef.current = controller;
+
     setLoading(true);
     setErrorMsg("");
     try {
+      const targetPage = overridePage !== null ? overridePage : page;
       const params = new URLSearchParams({
         search,
         category: selectedCategory,
@@ -65,7 +74,7 @@ export default function AdminProfitMatrixPage() {
         stockStatus: selectedStock,
         mode: activeMode,
         sortBy,
-        page: String(page),
+        page: String(targetPage),
         limit: String(limit),
       });
 
@@ -75,6 +84,7 @@ export default function AdminProfitMatrixPage() {
 
       const res = await fetch(`${API_BASE_URL}/api/admin/profit-matrix?${params.toString()}`, {
         headers: getAuthHeaders(),
+        signal: controller.signal,
       });
 
       if (res.status === 401) {
@@ -97,10 +107,13 @@ export default function AdminProfitMatrixPage() {
         setErrorMsg(json.error || "Failed to load profit matrix data.");
       }
     } catch (err) {
+      if (err?.name === "AbortError") return;
       console.error("Profit matrix fetch error:", err);
       setErrorMsg("Network error connecting to profit matrix API.");
     } finally {
-      setLoading(false);
+      if (fetchAbortRef.current === controller) {
+        setLoading(false);
+      }
     }
   };
 
@@ -108,12 +121,19 @@ export default function AdminProfitMatrixPage() {
     fetchMatrix();
   }, [activeMode, selectedCategory, selectedBrand, selectedMargin, customMargin, selectedStock, sortBy, page]);
 
-  // Debounced search
+  // Fast 150ms debounced search (skips duplicate initial mount fetch)
   useEffect(() => {
+    if (!searchMountedRef.current) {
+      searchMountedRef.current = true;
+      return;
+    }
     const handler = setTimeout(() => {
-      setPage(1);
-      fetchMatrix();
-    }, 350);
+      if (page !== 1) {
+        setPage(1);
+      } else {
+        fetchMatrix(1);
+      }
+    }, 150);
     return () => clearTimeout(handler);
   }, [search]);
 
@@ -519,6 +539,11 @@ export default function AdminProfitMatrixPage() {
                   outline: "none",
                 }}
               />
+              {loading && products.length > 0 && (
+                <span style={{ position: "absolute", right: search ? "32px" : "12px", top: "50%", transform: "translateY(-50%)", fontSize: "11px", color: "#38bdf8", fontWeight: "700" }}>
+                  ⏳
+                </span>
+              )}
               {search && (
                 <button
                   onClick={() => setSearch("")}
@@ -783,7 +808,7 @@ export default function AdminProfitMatrixPage() {
                 </tr>
               </thead>
               <tbody>
-                {loading ? (
+                {loading && products.length === 0 ? (
                   <tr>
                     <td colSpan={12} style={{ padding: "60px", textAlign: "center", color: "#94a3b8", borderBottom: "1px solid #233149" }}>
                       <div style={{ display: "inline-block", width: "36px", height: "36px", border: "3px solid rgba(56, 189, 248, 0.2)", borderTopColor: "#38bdf8", borderRadius: "50%", animation: "spin 1s linear infinite" }} />
