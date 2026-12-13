@@ -1,5 +1,42 @@
 import { PurchaseBatch, Product } from "@/lib/models";
 
+const AUTO_BATCH_SUPPLIERS = [
+  "",
+  null,
+  "Initial Stock",
+  "Stock Adjustment",
+  "Ogerio Import",
+  "Ogerio Wholesale",
+  "Ogerio Live Sync",
+  "Ogerio Stock Sync",
+];
+
+function isAutoBatch(b) {
+  if (!b) return false;
+  return b.ownerName === "Opening Stock" || AUTO_BATCH_SUPPLIERS.includes(b.supplier ?? "");
+}
+
+/**
+ * যখন অ্যাডমিন Profit Matrix বা Product Edit থেকে কেনা দাম (purchasePrice) পরিবর্তন করেন,
+ * তখন সব খোলা (remaining > 0) অটো/ওপেনিং ব্যাচের unitCost-ও সাথে সাথে আপডেট করে রাখে।
+ */
+export async function syncProductBatchCost(productId, purchasePrice) {
+  const cost = Number(purchasePrice);
+  if (!productId || Number.isNaN(cost) || cost < 0) return;
+  await PurchaseBatch.updateMany(
+    {
+      product: productId,
+      remaining: { $gt: 0 },
+      $or: [
+        { ownerName: "Opening Stock" },
+        { supplier: { $in: AUTO_BATCH_SUPPLIERS } },
+        { supplier: { $exists: false } },
+      ],
+    },
+    { $set: { unitCost: cost } }
+  );
+}
+
 /** একটা প্রোডাক্টের মোট available (সব batch এর remaining, fallback to product.stockQuantity) */
 export async function getAvailable(productId) {
   const match = { product: productId, remaining: { $gt: 0 } };
@@ -76,6 +113,10 @@ export async function ensureProductBatchStock(productId, targetStock, unitCost =
     }
   }
 
+  if (unitCost > 0) {
+    await syncProductBatchCost(productId, unitCost);
+  }
+
   const finalStatus = target <= 0 ? "Out of Stock" : target <= 5 ? "Limited Stock" : "In Stock";
   await Product.findByIdAndUpdate(productId, {
     stockQuantity: target,
@@ -97,10 +138,15 @@ export async function allocateFIFO(productId, needQty, ownerName = null, options
     : await PurchaseBatch.find(filter).sort({ purchaseDate: 1, _id: 1 });
   let totalInBatches = batches.reduce((s, b) => s + (b.remaining || 0), 0);
 
+  let prod = options.preloadedProduct || null;
+  if (!prod) {
+    prod = await Product.findById(productId).select("name stockQuantity purchasePrice").lean();
+  }
+  const currentProductCost = Number(prod?.purchasePrice || 0);
+
   // ⭐ SAFETY AUTO-RECONCILIATION:
   // যদি ব্যাচে পর্যাপ্ত স্টক না থাকে কিন্তু Product ডকুমেন্টে স্টক থাকে:
   if (totalInBatches < needQty) {
-    const prod = options.preloadedProduct || await Product.findById(productId);
     if (prod && (prod.stockQuantity || 0) >= needQty) {
       const neededExtra = Math.max(needQty - totalInBatches, (prod.stockQuantity || 0) - totalInBatches);
       if (neededExtra > 0) {
@@ -109,7 +155,7 @@ export async function allocateFIFO(productId, needQty, ownerName = null, options
           productName: prod.name || "Product",
           qty: neededExtra,
           remaining: neededExtra,
-          unitCost: Number(prod.purchasePrice) || 0,
+          unitCost: currentProductCost,
           purchaseDate: new Date(),
           ownerName: "Owner",
           locationName: "Owner",
@@ -128,11 +174,17 @@ export async function allocateFIFO(productId, needQty, ownerName = null, options
   for (const b of batches) {
     if (left <= 0) break;
     const take = Math.min(left, b.remaining);
+    const effectiveCost =
+      isAutoBatch(b) && currentProductCost > 0 ? currentProductCost : Number(b.unitCost || 0);
 
-    // atomic: remaining >= take হলেই কমবে, নাহলে skip
+    // atomic: remaining >= take হলেই কমবে, নাহলে skip (এবং auto batch-এর unitCost সিঙ্ক রাখো)
+    const batchUpdate = { $inc: { remaining: -take } };
+    if (isAutoBatch(b) && currentProductCost > 0 && Number(b.unitCost) !== currentProductCost) {
+      batchUpdate.$set = { unitCost: currentProductCost };
+    }
     const updated = await PurchaseBatch.findOneAndUpdate(
       { _id: b._id, remaining: { $gte: take } },
-      { $inc: { remaining: -take } },
+      batchUpdate,
       { new: true }
     );
     if (!updated) continue; // অন্য কেউ নিয়ে ফেলেছে, পরের batch দেখো
@@ -140,7 +192,7 @@ export async function allocateFIFO(productId, needQty, ownerName = null, options
     allocations.push({
       batch: b._id,
       qty: take,
-      unitCost: b.unitCost,
+      unitCost: effectiveCost,
       ownerName: b.ownerName,
     });
     left -= take;

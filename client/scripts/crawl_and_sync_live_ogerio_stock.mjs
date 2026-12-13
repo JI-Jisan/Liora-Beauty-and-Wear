@@ -561,7 +561,9 @@ async function main() {
 
       if (prodBatches.length > 0) {
         const first = prodBatches[0];
-        if (first.remaining !== 100 || (first.qty || 0) < 100) {
+        const pCost = Number(p.purchasePrice || p.buyingPrice || 0);
+        const shouldSyncCost = pCost > 0 && Number(first.unitCost) !== pCost && (first.ownerName === 'Opening Stock' || ['Initial Stock', 'Stock Adjustment', 'Ogerio Import', 'Ogerio Wholesale', 'Ogerio Live Sync', 'Ogerio Stock Sync', '', null].includes(first.supplier ?? ''));
+        if (first.remaining !== 100 || (first.qty || 0) < 100 || shouldSyncCost) {
           batchBulkOps.push({
             updateOne: {
               filter: { _id: first._id },
@@ -569,6 +571,7 @@ async function main() {
                 $set: {
                   remaining: 100,
                   qty: Math.max(first.qty || 0, 100),
+                  ...(shouldSyncCost ? { unitCost: pCost } : {}),
                   updatedAt: now
                 }
               }

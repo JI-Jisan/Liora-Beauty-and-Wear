@@ -238,7 +238,7 @@ export async function POST(req) {
         const productId = String(raw.productId || raw._id);
         const p = productMap.get(productId);
         const qty = Number(raw.quantity);
-        const res = await allocateFIFO(p._id, qty, null);
+        const res = await allocateFIFO(p._id, qty, null, { preloadedProduct: p });
         if (!res.ok) {
           await releaseAllocations(doneAllocations);
           return NextResponse.json(

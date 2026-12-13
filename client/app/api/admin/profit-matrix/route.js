@@ -4,6 +4,7 @@ import { connectToDatabase } from "@/lib/db";
 import { Product, Category, Brand } from "@/lib/models";
 import { requireAdmin } from "@/lib/adminGuard";
 import { calculateSafeCampusPrice } from "@/lib/campusPricingHelper";
+import { syncProductBatchCost } from "@/lib/inventory";
 
 export const runtime = "nodejs";
 
@@ -327,6 +328,10 @@ export async function PATCH(req) {
 
     if (!updated) {
       return NextResponse.json({ success: false, error: "Product not found." }, { status: 404 });
+    }
+
+    if (updates.purchasePrice !== undefined) {
+      await syncProductBatchCost(productId, updated.purchasePrice);
     }
 
     // Calculate updated profit metrics
