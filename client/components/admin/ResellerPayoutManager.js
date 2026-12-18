@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { openWhatsAppBusiness } from "@/lib/whatsappBusiness";
+import { downloadPayoutReceiptPdf } from "@/lib/payoutReceiptPdf";
 
 const PAYOUT_STATUS_BADGE = {
   invoiced: { label: "✅ Paid (Invoiced)", bg: "#dcfce7", color: "#15803d", border: "#86efac" },
@@ -99,6 +100,7 @@ export default function ResellerPayoutManager({ onDirectPayTrigger, initialUserT
   const [receiptData, setReceiptData] = useState(null);
 
   const [processing, setProcessing] = useState(false);
+  const [downloadingPdfId, setDownloadingPdfId] = useState("");
   const [copiedId, setCopiedId] = useState("");
   const receiptRef = useRef(null);
 
@@ -148,6 +150,32 @@ export default function ResellerPayoutManager({ onDirectPayTrigger, initialUserT
       setError(err.message);
     } finally {
       setDetailLoading(false);
+    }
+  };
+
+  const handleDownloadPayoutPdf = async (payout, preloadedOrders = null, preloadedCustomer = null) => {
+    if (!payout) return;
+    const pid = String(payout._id || payout.receiptNumber || "pdf");
+    try {
+      setDownloadingPdfId(pid);
+      let ordersToUse = Array.isArray(preloadedOrders) ? preloadedOrders : null;
+      let customerToUse = preloadedCustomer || null;
+
+      if (!ordersToUse && payout._id) {
+        const res = await fetch(`/api/admin/payouts?invoiceId=${encodeURIComponent(payout._id)}`, {
+          headers: { Authorization: `Bearer ${getAdminToken()}` },
+        });
+        if (res.ok) {
+          const data = await res.json();
+          ordersToUse = data.orders || [];
+          if (!customerToUse && data.customer) customerToUse = data.customer;
+        }
+      }
+      await downloadPayoutReceiptPdf(payout, ordersToUse || [], customerToUse);
+    } catch (err) {
+      setError("PDF তৈরি করতে সমস্যা হয়েছে: " + err.message);
+    } finally {
+      setDownloadingPdfId("");
     }
   };
 
@@ -1142,13 +1170,25 @@ export default function ResellerPayoutManager({ onDirectPayTrigger, initialUserT
                                 {inv.transactionId || "—"}
                               </td>
                               <td style={{ padding: "10px 14px" }}>
-                                <button
-                                  type="button"
-                                  onClick={() => openInvoiceDetails(inv._id)}
-                                  style={{ background: "#eff6ff", color: "#1d4ed8", border: "1px solid #bfdbfe", padding: "4px 10px", borderRadius: 8, fontSize: 11, fontWeight: 800, cursor: "pointer" }}
-                                >
-                                  📦 {inv.ordersCount || inv.paidOrderNumbers?.length || 0}টি অর্ডার দেখুন
-                                </button>
+                                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                                  <button
+                                    type="button"
+                                    onClick={() => openInvoiceDetails(inv._id)}
+                                    style={{ background: "#eff6ff", color: "#1d4ed8", border: "1px solid #bfdbfe", padding: "4px 10px", borderRadius: 8, fontSize: 11, fontWeight: 800, cursor: "pointer" }}
+                                  >
+                                    📦 {inv.ordersCount || inv.paidOrderNumbers?.length || 0}টি অর্ডার দেখুন
+                                  </button>
+                                  {inv.status === "completed" && (
+                                    <button
+                                      type="button"
+                                      disabled={downloadingPdfId === String(inv._id)}
+                                      onClick={() => handleDownloadPayoutPdf(inv, null, resellerDetail.customer)}
+                                      style={{ background: "#be123c", color: "#fff", border: "none", padding: "4px 10px", borderRadius: 8, fontSize: 11, fontWeight: 800, cursor: "pointer" }}
+                                    >
+                                      {downloadingPdfId === String(inv._id) ? "⏳..." : "📥 PDF"}
+                                    </button>
+                                  )}
+                                </div>
                               </td>
                               <td style={{ padding: "10px 14px" }}>
                                 <span style={{ fontWeight: 800, color: inv.status === "completed" ? "#15803d" : inv.status === "pending" ? "#d97706" : "#b91c1c" }}>
@@ -1593,6 +1633,15 @@ export default function ResellerPayoutManager({ onDirectPayTrigger, initialUserT
                                 <>
                                   <button
                                     type="button"
+                                    disabled={downloadingPdfId === String(p._id)}
+                                    onClick={() => handleDownloadPayoutPdf(p)}
+                                    style={{ background: "#be123c", color: "#fff", border: "none", padding: "5px 11px", borderRadius: 8, fontSize: 11, fontWeight: 800, cursor: "pointer" }}
+                                    title="১ ক্লিকে অফিশিয়াল PDF রিসিট ডাউনলোড করুন"
+                                  >
+                                    {downloadingPdfId === String(p._id) ? "⏳..." : "📥 PDF"}
+                                  </button>
+                                  <button
+                                    type="button"
                                     onClick={() => {
                                       setReceiptData(p);
                                       setIsReceiptModalOpen(true);
@@ -1639,13 +1688,31 @@ export default function ResellerPayoutManager({ onDirectPayTrigger, initialUserT
                   </p>
                 )}
               </div>
-              <button
-                type="button"
-                onClick={() => setInvoiceModalData(null)}
-                style={{ background: "#f1f5f9", border: "1px solid #cbd5e1", borderRadius: 8, padding: "6px 12px", fontSize: 14, cursor: "pointer", fontWeight: 800 }}
-              >
-                ✕
-              </button>
+              <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                {invoiceModalData?.invoice && (
+                  <button
+                    type="button"
+                    disabled={downloadingPdfId === String(invoiceModalData.invoice._id)}
+                    onClick={() =>
+                      handleDownloadPayoutPdf(
+                        invoiceModalData.invoice,
+                        invoiceModalData.orders || [],
+                        invoiceModalData.customer
+                      )
+                    }
+                    style={{ background: "#be123c", color: "#fff", border: "none", borderRadius: 8, padding: "7px 14px", fontSize: 12, fontWeight: 800, cursor: "pointer" }}
+                  >
+                    {downloadingPdfId === String(invoiceModalData.invoice._id) ? "⏳ তৈরি হচ্ছে..." : "📥 PDF ইনভয়েস ডাউনলোড"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setInvoiceModalData(null)}
+                  style={{ background: "#f1f5f9", border: "1px solid #cbd5e1", borderRadius: 8, padding: "6px 12px", fontSize: 14, cursor: "pointer", fontWeight: 800 }}
+                >
+                  ✕
+                </button>
+              </div>
             </div>
 
             {loadingInvoiceModal ? (
@@ -1892,6 +1959,14 @@ export default function ResellerPayoutManager({ onDirectPayTrigger, initialUserT
             <div className="no-print" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, borderBottom: "1px solid #f1f5f9", paddingBottom: 10 }}>
               <span style={{ fontSize: 13, fontWeight: 800, color: "#16a34a" }}>✓ Official Payout Invoice Receipt</span>
               <div style={{ display: "flex", gap: 8 }}>
+                <button
+                  type="button"
+                  disabled={downloadingPdfId === String(receiptData._id || receiptData.receiptNumber || "pdf")}
+                  onClick={() => handleDownloadPayoutPdf(receiptData)}
+                  style={{ background: "#be123c", color: "#fff", border: "none", padding: "6px 14px", borderRadius: 8, fontSize: 12, fontWeight: 800, cursor: "pointer" }}
+                >
+                  {downloadingPdfId === String(receiptData._id || receiptData.receiptNumber || "pdf") ? "⏳ তৈরি হচ্ছে..." : "📥 Download PDF Receipt"}
+                </button>
                 <button type="button" onClick={() => window.print()} style={{ background: "#0f172a", color: "#fff", border: "none", padding: "6px 14px", borderRadius: 8, fontSize: 12, fontWeight: 800, cursor: "pointer" }}>🖨️ Print</button>
                 <button type="button" onClick={() => setIsReceiptModalOpen(false)} style={{ background: "#f1f5f9", border: "1px solid #cbd5e1", borderRadius: 8, padding: "6px 12px", fontSize: 13, cursor: "pointer" }}>✕</button>
               </div>

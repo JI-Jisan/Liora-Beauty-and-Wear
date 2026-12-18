@@ -7,6 +7,7 @@ import Footer from "@/components/Footer";
 import MobileBottomNav from "@/components/MobileBottomNav";
 import { useAuth, getIdToken } from "@/components/AuthProvider";
 import { API_BASE_URL, getImageUrl } from "@/lib/api";
+import { downloadPayoutReceiptPdf } from "@/lib/payoutReceiptPdf";
 
 export default function ResellerPage() {
   const { user, role, isReseller, isAdmin, profile } = useAuth();
@@ -1042,13 +1043,31 @@ export default function ResellerPage() {
                             </span>
                           </td>
                           <td style={{ padding: "10px 14px", textAlign: "center" }}>
-                            <button
-                              type="button"
-                              onClick={() => setSelectedInvoiceModal(inv)}
-                              style={{ background: "#eff6ff", color: "#1d4ed8", border: "1px solid #bfdbfe", padding: "4px 10px", borderRadius: 8, fontSize: 11.5, fontWeight: 800, cursor: "pointer" }}
-                            >
-                              📦 {inv.linkedOrders?.length || inv.ordersCount || 0}টি অর্ডার দেখুন
-                            </button>
+                            <div style={{ display: "flex", gap: 6, justifyContent: "center", flexWrap: "wrap" }}>
+                              <button
+                                type="button"
+                                onClick={() => setSelectedInvoiceModal(inv)}
+                                style={{ background: "#eff6ff", color: "#1d4ed8", border: "1px solid #bfdbfe", padding: "4px 10px", borderRadius: 8, fontSize: 11.5, fontWeight: 800, cursor: "pointer" }}
+                              >
+                                📦 {inv.linkedOrders?.length || inv.ordersCount || 0}টি অর্ডার
+                              </button>
+                              {inv.status === "completed" && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    downloadPayoutReceiptPdf(inv, inv.linkedOrders || [], {
+                                      name: profile?.name,
+                                      email: profile?.email || user?.email,
+                                      phone: profile?.phone,
+                                      resellerStoreName: walletData.resellerStoreName || profile?.resellerStoreName,
+                                    })
+                                  }
+                                  style={{ background: "#be123c", color: "#fff", border: "none", padding: "4px 10px", borderRadius: 8, fontSize: 11.5, fontWeight: 800, cursor: "pointer" }}
+                                >
+                                  📥 PDF
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -1071,13 +1090,31 @@ export default function ResellerPage() {
                         তারিখ: <b>{new Date(selectedInvoiceModal.paidAt || selectedInvoiceModal.createdAt).toLocaleString()}</b> • মোট পেলেন: <b style={{ color: "#16a34a" }}>৳{Number(selectedInvoiceModal.amountAbs || Math.abs(selectedInvoiceModal.amount || 0)).toLocaleString()}</b> • TrxID: <b style={{ fontFamily: "monospace" }}>{selectedInvoiceModal.transactionId || "—"}</b>
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedInvoiceModal(null)}
-                      style={{ background: "#f1f5f9", border: "1px solid #cbd5e1", borderRadius: 8, padding: "6px 12px", fontWeight: 800, cursor: "pointer" }}
-                    >
-                      ✕
-                    </button>
+                    <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                      {selectedInvoiceModal.status === "completed" && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            downloadPayoutReceiptPdf(selectedInvoiceModal, selectedInvoiceModal.linkedOrders || [], {
+                              name: profile?.name,
+                              email: profile?.email || user?.email,
+                              phone: profile?.phone,
+                              resellerStoreName: walletData.resellerStoreName || profile?.resellerStoreName,
+                            })
+                          }
+                          style={{ background: "#be123c", color: "#fff", border: "none", borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 800, cursor: "pointer" }}
+                        >
+                          📥 PDF ডাউনলোড
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setSelectedInvoiceModal(null)}
+                        style={{ background: "#f1f5f9", border: "1px solid #cbd5e1", borderRadius: 8, padding: "6px 12px", fontWeight: 800, cursor: "pointer" }}
+                      >
+                        ✕
+                      </button>
+                    </div>
                   </div>
                   <div style={{ overflowX: "auto", border: "1px solid #e2e8f0", borderRadius: 10 }}>
                     <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, textAlign: "left" }}>
