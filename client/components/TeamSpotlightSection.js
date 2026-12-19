@@ -25,277 +25,516 @@ export default function TeamSpotlightSection({ aboutUs: initialAboutUs = null, c
     }
   }, [initialAboutUs]);
 
+  // ESC key support + body scroll lock for modals & lightbox
+  useEffect(() => {
+    const isModalOpen = Boolean(selectedMember || lightboxItem);
+    if (!isModalOpen) return undefined;
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") {
+        if (lightboxItem) {
+          setLightboxItem(null);
+        } else if (selectedMember) {
+          setSelectedMember(null);
+        }
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [selectedMember, lightboxItem]);
+
   const members = aboutUs.teamMembers || [];
+  const founder = members.find((m) => m.isFounder) || members[0];
+  const otherMembers = members.filter((m) => m !== founder);
 
   const getInitials = (name = "") =>
     String(name)
+      .replace(/Co-Founder\s*·\s*/i, "")
       .split(/\s+/)
       .filter(Boolean)
       .slice(0, 2)
       .map((w) => w[0]?.toUpperCase() || "")
       .join("") || "L";
 
+  const renderSocialLinks = (member, stopPropagation = false) => {
+    const links = [
+      member.linkedinUrl && {
+        label: "LinkedIn",
+        href: member.linkedinUrl,
+        bg: "#f1f5f9",
+        color: "#0f172a",
+        border: "#cbd5e1",
+      },
+      member.facebookUrl && {
+        label: "Facebook",
+        href: member.facebookUrl,
+        bg: "#eff6ff",
+        color: "#1d4ed8",
+        border: "#bfdbfe",
+      },
+      member.instagramUrl && {
+        label: "Instagram",
+        href: member.instagramUrl,
+        bg: "#fdf2f8",
+        color: "#be185d",
+        border: "#fbcfe8",
+      },
+    ].filter(Boolean);
+
+    if (links.length === 0) return null;
+
+    return (
+      <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+        {links.map((item) => (
+          <a
+            key={item.label}
+            href={item.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => stopPropagation && e.stopPropagation()}
+            style={{
+              fontSize: "12.5px",
+              fontWeight: "700",
+              color: item.color,
+              background: item.bg,
+              border: `1px solid ${item.border}`,
+              padding: "5px 12px",
+              borderRadius: "999px",
+              textDecoration: "none",
+              transition: "opacity 0.15s ease",
+            }}
+          >
+            {item.label} ↗
+          </a>
+        ))}
+      </div>
+    );
+  };
+
   return (
     <section
       id="meet-our-team"
+      className="liora-fade-in"
       style={{
-        maxWidth: "1440px",
-        margin: compact ? "16px auto 28px" : "0 auto 36px",
-        padding: compact ? "28px 20px" : "24px 20px",
-        background: compact
-          ? "linear-gradient(180deg, #fff1f2 0%, #fff8f9 60%, #ffffff 100%)"
-          : "transparent",
-        borderRadius: compact ? "24px" : "0",
+        maxWidth: compact ? "1280px" : "1160px",
+        margin: compact ? "24px auto 34px" : "0 auto",
+        padding: compact ? "40px 24px" : "12px 20px 52px",
+        background: compact ? "#FFF9FA" : "transparent",
+        border: compact ? "1px solid #E8B8C5" : "none",
+        borderRadius: compact ? "28px" : "0",
         boxSizing: "border-box",
       }}
     >
       {/* Section Heading */}
-      <div style={{ textAlign: "center", maxWidth: "760px", margin: "0 auto 26px" }}>
-        <span
+      <div style={{ textAlign: "center", maxWidth: "740px", margin: "0 auto 34px" }}>
+        <div
           style={{
             display: "inline-block",
-            background: "linear-gradient(135deg, #be123c, #e11d48)",
-            color: "#ffffff",
-            fontSize: "11px",
+            background: "#FCECEF",
+            color: "#800F35",
+            border: "1px solid #E8B8C5",
+            fontSize: "12px",
             fontWeight: "800",
-            letterSpacing: "0.8px",
-            padding: "4px 14px",
+            letterSpacing: "1.4px",
+            padding: "6px 16px",
             borderRadius: "999px",
             textTransform: "uppercase",
-            marginBottom: "10px",
+            marginBottom: "14px",
           }}
         >
-          ✨ Meet The 4 Faces Behind LIORA
-        </span>
+          04 · Our People · Meet The Team
+        </div>
         <h2
+          className="jt-luxury-serif"
           style={{
-            margin: "0 0 8px",
-            fontSize: "clamp(22px, 3vw, 30px)",
-            fontWeight: "900",
-            color: "#881337",
+            margin: "0 0 12px",
+            fontSize: "clamp(28px, 3.6vw, 36px)",
+            fontWeight: "800",
+            color: "#800F35",
             lineHeight: 1.25,
           }}
         >
-          আমাদের ৪ জনের টিম ও তাদের ব্যক্তিগত গল্প
+          লিওরা-র পেছনের মানুষ ও আমাদের গল্প
         </h2>
-        <p style={{ margin: 0, fontSize: "14px", color: "#64748b", lineHeight: 1.6 }}>
-          প্রতিটি মেম্বারের ওপর ক্লিক করে দেখুন তাদের নিজস্ব গল্প এবং ৪–৫টি ছবির সাথে প্রতিদিনের কাজের মুহূর্ত
+        <p style={{ margin: 0, fontSize: "15.5px", color: "#3D3035", lineHeight: 1.7 }}>
+          নকলমুক্ত আসল বিউটি প্রোডাক্ট পৌঁছে দেওয়ার প্রতিশ্রুতি নিয়ে কাজ করা ৪ সদস্যের নিবেদিত টিম। প্রতিটি কার্ডে ক্লিক করে বিস্তারিত গল্প দেখুন।
         </p>
       </div>
 
-      {/* 4-Member Cards Grid */}
+      {/* FOUNDER SPOTLIGHT CARD */}
+      {founder && (
+        <div
+          onClick={() => setSelectedMember(founder)}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => e.key === "Enter" && setSelectedMember(founder)}
+          className="liora-editorial-card"
+          style={{
+            background: "linear-gradient(135deg, #FFFFFF 0%, #FFF9FA 58%, #FCECEF 100%)",
+            border: "1.5px solid #E8B8C5",
+            borderRadius: "24px",
+            padding: "clamp(22px, 3vw, 34px)",
+            marginBottom: "26px",
+            cursor: "pointer",
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
+            gap: "28px",
+            alignItems: "center",
+            boxShadow: "0 14px 36px rgba(128, 15, 53, 0.08)",
+          }}
+        >
+          {/* Founder Portrait / Visual */}
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center" }}>
+            <div
+              style={{
+                width: "168px",
+                height: "168px",
+                borderRadius: "50%",
+                padding: "4px",
+                background: "linear-gradient(135deg, #800F35, #E8B8C5)",
+                boxShadow: "0 12px 28px rgba(128, 15, 53, 0.2)",
+                marginBottom: "14px",
+              }}
+            >
+              <div
+                style={{
+                  width: "100%",
+                  height: "100%",
+                  borderRadius: "50%",
+                  overflow: "hidden",
+                  background: "#FCECEF",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  border: "3px solid #FFFFFF",
+                }}
+              >
+                {founder.avatar ? (
+                  <img
+                    src={getImageUrl(founder.avatar)}
+                    alt={`${founder.name} — ${founder.role}`}
+                    style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                  />
+                ) : (
+                  <span className="jt-luxury-serif" style={{ fontSize: "46px", fontWeight: "800", color: "#800F35" }}>
+                    {getInitials(founder.name)}
+                  </span>
+                )}
+              </div>
+            </div>
+            <span
+              style={{
+                background: "#800F35",
+                color: "#FFFFFF",
+                fontSize: "11.5px",
+                fontWeight: "800",
+                letterSpacing: "1px",
+                textTransform: "uppercase",
+                padding: "5px 14px",
+                borderRadius: "999px",
+              }}
+            >
+              Founder Spotlight
+            </span>
+          </div>
+
+          {/* Founder Editorial Story */}
+          <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+            <div>
+              <h3
+                className="jt-luxury-serif"
+                style={{
+                  margin: "0 0 6px",
+                  fontSize: "clamp(22px, 2.5vw, 28px)",
+                  fontWeight: "800",
+                  color: "#3D3035",
+                }}
+              >
+                {founder.name}
+              </h3>
+              <div style={{ fontSize: "14px", fontWeight: "800", color: "#800F35", letterSpacing: "0.3px" }}>
+                {founder.role} · LIORA Beauty &amp; Wear
+              </div>
+            </div>
+
+            {founder.tagline && (
+              <blockquote
+                style={{
+                  margin: 0,
+                  padding: "12px 16px",
+                  background: "#FFFFFF",
+                  borderLeft: "4px solid #800F35",
+                  borderRadius: "0 12px 12px 0",
+                  fontSize: "15.5px",
+                  color: "#3D3035",
+                  lineHeight: 1.68,
+                  fontStyle: "italic",
+                }}
+              >
+                &ldquo;{founder.tagline}&rdquo;
+              </blockquote>
+            )}
+
+            {founder.personalStory && (
+              <p style={{ margin: 0, fontSize: "15px", color: "#3D3035", lineHeight: 1.7 }}>
+                {founder.personalStory}
+              </p>
+            )}
+
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px", paddingTop: "6px" }}>
+              {renderSocialLinks(founder, true)}
+              <span
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  background: "#800F35",
+                  color: "#FFFFFF",
+                  padding: "10px 18px",
+                  borderRadius: "999px",
+                  fontSize: "13.5px",
+                  fontWeight: "700",
+                }}
+              >
+                ফাউন্ডারের স্টোরি ও ফটো দেখুন →
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* CO-FOUNDERS & LEADERSHIP 3-COLUMN GRID */}
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
-          gap: "18px",
+          gridTemplateColumns: "repeat(auto-fit, minmax(290px, 1fr))",
+          gap: "20px",
         }}
       >
-        {members.map((member, idx) => {
+        {otherMembers.map((member, idx) => {
           const validPhotos = (member.gallery || []).filter((g) => g.image && g.image.trim());
+          const leadPhoto = validPhotos[0];
           return (
             <div
               key={member.id || idx}
               onClick={() => setSelectedMember(member)}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => e.key === "Enter" && setSelectedMember(member)}
+              className="liora-editorial-card"
               style={{
-                background: "#ffffff",
-                border: "1.5px solid #fecdd3",
-                borderRadius: "20px",
-                padding: "20px 18px",
+                background: "#FFFFFF",
+                border: "1.5px solid #E8B8C5",
+                borderRadius: "22px",
+                overflow: "hidden",
                 cursor: "pointer",
                 display: "flex",
                 flexDirection: "column",
                 justifyContent: "space-between",
-                boxShadow: "0 8px 24px rgba(190, 18, 60, 0.06)",
-                transition: "transform 0.2s ease, box-shadow 0.2s ease",
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.transform = "translateY(-4px)";
-                e.currentTarget.style.boxShadow = "0 14px 30px rgba(190, 18, 60, 0.13)";
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.transform = "translateY(0)";
-                e.currentTarget.style.boxShadow = "0 8px 24px rgba(190, 18, 60, 0.06)";
+                boxShadow: "0 10px 26px rgba(128, 15, 53, 0.05)",
               }}
             >
+              {/* Top Portrait / Editorial Cover */}
               <div>
-                {/* Avatar */}
                 <div
                   style={{
-                    width: "108px",
-                    height: "108px",
-                    margin: "0 auto 14px",
-                    borderRadius: "50%",
-                    padding: "3px",
-                    background: "linear-gradient(135deg, #f43f5e, #be123c)",
-                    boxShadow: "0 6px 16px rgba(190, 18, 60, 0.18)",
+                    position: "relative",
+                    height: "200px",
+                    background: "linear-gradient(135deg, #FCECEF 0%, #FFF9FA 100%)",
+                    overflow: "hidden",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
                   }}
                 >
-                  <div
-                    style={{
-                      width: "100%",
-                      height: "100%",
-                      borderRadius: "50%",
-                      overflow: "hidden",
-                      background: "#fff1f2",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      border: "2px solid #ffffff",
-                    }}
-                  >
-                    {member.avatar ? (
+                  {member.avatar ? (
+                    <img
+                      src={getImageUrl(member.avatar)}
+                      alt={member.name}
+                      style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                    />
+                  ) : leadPhoto?.image ? (
+                    <>
                       <img
-                        src={getImageUrl(member.avatar)}
-                        alt={member.name}
-                        style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                        src={getImageUrl(leadPhoto.image)}
+                        alt={member.role}
+                        style={{ width: "100%", height: "100%", objectFit: "cover", filter: "brightness(0.92)" }}
                       />
-                    ) : (
-                      <span style={{ fontSize: "30px", fontWeight: "900", color: "#be123c" }}>
+                      <div
+                        style={{
+                          position: "absolute",
+                          bottom: "14px",
+                          left: "14px",
+                          width: "54px",
+                          height: "54px",
+                          borderRadius: "50%",
+                          background: "#FFFFFF",
+                          border: "2px solid #800F35",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          boxShadow: "0 6px 16px rgba(0,0,0,0.16)",
+                        }}
+                      >
+                        <span className="jt-luxury-serif" style={{ fontSize: "20px", fontWeight: "800", color: "#800F35" }}>
+                          {getInitials(member.name)}
+                        </span>
+                      </div>
+                    </>
+                  ) : (
+                    <div
+                      style={{
+                        width: "96px",
+                        height: "96px",
+                        borderRadius: "50%",
+                        background: "#FFFFFF",
+                        border: "2px solid #800F35",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <span className="jt-luxury-serif" style={{ fontSize: "30px", fontWeight: "800", color: "#800F35" }}>
                         {getInitials(member.name)}
                       </span>
-                    )}
-                  </div>
-                </div>
+                    </div>
+                  )}
 
-                {/* Name & Role */}
-                <div style={{ textAlign: "center", marginBottom: "10px" }}>
-                  <h3 style={{ margin: "0 0 5px", fontSize: "17px", fontWeight: "900", color: "#0f172a" }}>
-                    {member.name}
-                  </h3>
                   <span
                     style={{
-                      display: "inline-block",
-                      background: "#fff1f2",
-                      color: "#be123c",
-                      border: "1px solid #fecdd3",
-                      padding: "3px 10px",
+                      position: "absolute",
+                      top: "14px",
+                      right: "14px",
+                      background: "rgba(255, 249, 250, 0.94)",
+                      color: "#800F35",
+                      border: "1px solid #E8B8C5",
+                      padding: "4px 12px",
                       borderRadius: "999px",
-                      fontSize: "11px",
+                      fontSize: "11.5px",
                       fontWeight: "800",
                     }}
                   >
-                    {member.role}
+                    Leadership
                   </span>
                 </div>
 
-                {/* Tagline / Short Quote */}
-                {member.tagline && (
-                  <p
-                    style={{
-                      margin: "0 0 12px",
-                      fontSize: "12.5px",
-                      color: "#475569",
-                      textAlign: "center",
-                      lineHeight: 1.55,
-                      fontStyle: "italic",
-                    }}
-                  >
-                    &ldquo;{member.tagline}&rdquo;
-                  </p>
-                )}
-
-                {/* Mini Preview Strip of 4-5 Gallery Photos */}
-                {validPhotos.length > 0 && (
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "center",
-                      gap: "6px",
-                      marginBottom: "12px",
-                      flexWrap: "wrap",
-                    }}
-                  >
-                    {validPhotos.slice(0, 5).map((g, gIdx) => (
-                      <div
-                        key={g.id || gIdx}
-                        style={{
-                          width: "40px",
-                          height: "40px",
-                          borderRadius: "8px",
-                          overflow: "hidden",
-                          border: "1.5px solid #fecdd3",
-                        }}
-                      >
-                        <img
-                          src={getImageUrl(g.image)}
-                          alt={g.caption || "Story"}
-                          style={{ width: "100%", height: "100%", objectFit: "cover" }}
-                        />
-                      </div>
-                    ))}
+                {/* Member Body */}
+                <div style={{ padding: "20px 22px 14px" }}>
+                  <h3 style={{ margin: "0 0 6px", fontSize: "18.5px", fontWeight: "800", color: "#3D3035", lineHeight: 1.3 }}>
+                    {member.name}
+                  </h3>
+                  <div style={{ fontSize: "13px", fontWeight: "700", color: "#800F35", marginBottom: "12px" }}>
+                    {member.role}
                   </div>
-                )}
+                  {member.tagline && (
+                    <p style={{ margin: "0 0 14px", fontSize: "15px", color: "#3D3035", lineHeight: 1.65 }}>
+                      &ldquo;{member.tagline}&rdquo;
+                    </p>
+                  )}
+                  {renderSocialLinks(member, true)}
+                </div>
               </div>
 
-              {/* Action Pill */}
-              <div style={{ textAlign: "center", paddingTop: "8px", borderTop: "1px dashed #ffe4e6" }}>
-                <span
-                  style={{
-                    fontSize: "12px",
-                    fontWeight: "800",
-                    color: "#be123c",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "5px",
-                  }}
-                >
-                  📖 ব্যক্তিগত গল্প ও {(member.gallery || []).length}টি ছবির স্টোরি দেখুন →
+              {/* Card Footer Action */}
+              <div
+                style={{
+                  padding: "14px 22px",
+                  background: "#FFF9FA",
+                  borderTop: "1px solid #FCECEF",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                }}
+              >
+                <span style={{ fontSize: "13.5px", fontWeight: "800", color: "#800F35" }}>
+                  বিস্তারিত গল্প দেখুন
                 </span>
+                <span style={{ fontSize: "16px", color: "#800F35", fontWeight: "800" }}>→</span>
               </div>
             </div>
           );
         })}
       </div>
 
-      {/* On Homepage compact mode, link to full /about story page */}
+      {/* Homepage Compact CTA */}
       {compact && (
-        <div style={{ textAlign: "center", marginTop: "22px" }}>
+        <div style={{ textAlign: "center", marginTop: "30px" }}>
           <Link
-            href="/about"
+            href="/about-us"
             style={{
               display: "inline-flex",
               alignItems: "center",
               gap: "8px",
-              background: "#be123c",
-              color: "#ffffff",
-              padding: "11px 24px",
+              background: "#800F35",
+              color: "#FFFFFF",
+              padding: "13px 28px",
               borderRadius: "999px",
-              fontSize: "13.5px",
-              fontWeight: "800",
+              fontSize: "15px",
+              fontWeight: "700",
               textDecoration: "none",
-              boxShadow: "0 6px 18px rgba(190, 18, 60, 0.22)",
+              boxShadow: "0 10px 24px rgba(128, 15, 53, 0.22)",
             }}
           >
-            🌸 আমাদের পুরো গল্প ও ৪ জনের ফটো জার্নাল দেখুন →
+            আমাদের পুরো গল্প ও ব্র্যান্ড জার্নাল পড়ুন →
           </Link>
         </div>
       )}
 
-      {/* On Full /about Page: Show All 4 Members' Photo Stories Directly Below */}
+      {/* FULL PAGE PHOTO STORIES SHOWCASE */}
       {!compact && (
-        <div style={{ marginTop: "42px" }}>
-          <div style={{ textAlign: "center", marginBottom: "22px" }}>
-            <h2 style={{ margin: "0 0 6px", fontSize: "24px", fontWeight: "900", color: "#881337" }}>
-              📸 সবার ব্যক্তিগত ফটো ও ছোট ছোট গল্প
+        <div style={{ marginTop: "56px" }}>
+          <div style={{ textAlign: "center", maxWidth: "720px", margin: "0 auto 30px" }}>
+            <div
+              style={{
+                display: "inline-block",
+                background: "#FCECEF",
+                color: "#800F35",
+                border: "1px solid #E8B8C5",
+                fontSize: "12px",
+                fontWeight: "800",
+                letterSpacing: "1.4px",
+                padding: "5px 15px",
+                borderRadius: "999px",
+                textTransform: "uppercase",
+                marginBottom: "12px",
+              }}
+            >
+              Behind The Scenes · Photo Stories
+            </div>
+            <h2
+              className="jt-luxury-serif"
+              style={{ margin: "0 0 10px", fontSize: "clamp(28px, 3.6vw, 34px)", fontWeight: "800", color: "#800F35" }}
+            >
+              সবার কাজের গল্প ও ফটো জার্নাল
             </h2>
-            <p style={{ margin: 0, fontSize: "13.5px", color: "#64748b" }}>
-              LIORA-র পেছনের প্রতিদিনকার পরিশ্রম, প্রোডাক্ট যাচাই ও সুন্দর কিছু মুহূর্ত
+            <p style={{ margin: 0, fontSize: "15.5px", color: "#3D3035", lineHeight: 1.7 }}>
+              সোর্সিং থেকে শুরু করে ব্যাচ যাচাই, প্যাকেজিং ও ডেলিভারি—প্রতিদিনের বাস্তব মুহূর্তগুলো।
             </p>
           </div>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: "26px" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: "28px" }}>
             {members.map((member, mIdx) => {
-              const items = (member.gallery || []).filter((g) => g.image || g.caption || g.story);
+              const items = (member.gallery || []).filter(
+                (g) => (g.image && g.image.trim()) || (g.caption && g.caption.trim()) || (g.story && g.story.trim())
+              );
+              if (items.length === 0 && !member.personalStory) return null;
+
               return (
                 <div
                   key={member.id || mIdx}
                   style={{
-                    background: "#ffffff",
-                    border: "1.5px solid #fecdd3",
-                    borderRadius: "20px",
-                    padding: "22px",
-                    boxShadow: "0 6px 20px rgba(190, 18, 60, 0.04)",
+                    background: "#FFFFFF",
+                    border: "1.5px solid #E8B8C5",
+                    borderRadius: "24px",
+                    padding: "clamp(20px, 3vw, 30px)",
+                    boxShadow: "0 8px 24px rgba(128, 15, 53, 0.04)",
                   }}
                 >
                   {/* Member Strip Header */}
@@ -305,21 +544,21 @@ export default function TeamSpotlightSection({ aboutUs: initialAboutUs = null, c
                       alignItems: "center",
                       justifyContent: "space-between",
                       flexWrap: "wrap",
-                      gap: "12px",
-                      borderBottom: "1px solid #ffe4e6",
-                      paddingBottom: "14px",
-                      marginBottom: "16px",
+                      gap: "14px",
+                      borderBottom: "1px solid #FCECEF",
+                      paddingBottom: "16px",
+                      marginBottom: "18px",
                     }}
                   >
-                    <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
                       <div
                         style={{
-                          width: "56px",
-                          height: "56px",
+                          width: "60px",
+                          height: "60px",
                           borderRadius: "50%",
                           overflow: "hidden",
-                          border: "2px solid #be123c",
-                          background: "#fff1f2",
+                          border: "2px solid #800F35",
+                          background: "#FCECEF",
                           display: "flex",
                           alignItems: "center",
                           justifyContent: "center",
@@ -333,16 +572,16 @@ export default function TeamSpotlightSection({ aboutUs: initialAboutUs = null, c
                             style={{ width: "100%", height: "100%", objectFit: "cover" }}
                           />
                         ) : (
-                          <span style={{ fontWeight: "900", color: "#be123c", fontSize: "18px" }}>
+                          <span className="jt-luxury-serif" style={{ fontWeight: "800", color: "#800F35", fontSize: "20px" }}>
                             {getInitials(member.name)}
                           </span>
                         )}
                       </div>
                       <div>
-                        <h3 style={{ margin: 0, fontSize: "18px", fontWeight: "900", color: "#0f172a" }}>
+                        <h3 style={{ margin: "0 0 3px", fontSize: "19px", fontWeight: "800", color: "#3D3035" }}>
                           {member.name}
                         </h3>
-                        <span style={{ fontSize: "12px", fontWeight: "800", color: "#be123c" }}>
+                        <span style={{ fontSize: "13.5px", fontWeight: "700", color: "#800F35" }}>
                           {member.role}
                         </span>
                       </div>
@@ -352,92 +591,80 @@ export default function TeamSpotlightSection({ aboutUs: initialAboutUs = null, c
                       type="button"
                       onClick={() => setSelectedMember(member)}
                       style={{
-                        background: "#fff1f2",
-                        color: "#be123c",
-                        border: "1px solid #fecdd3",
-                        padding: "7px 14px",
+                        background: "#FCECEF",
+                        color: "#800F35",
+                        border: "1px solid #E8B8C5",
+                        padding: "9px 18px",
                         borderRadius: "999px",
-                        fontSize: "12px",
-                        fontWeight: "800",
+                        fontSize: "13.5px",
+                        fontWeight: "700",
                         cursor: "pointer",
                       }}
                     >
-                      📖 পুরো প্রোফাইল পড়ুন
+                      পুরো প্রোফাইল পড়ুন →
                     </button>
                   </div>
 
-                  {/* Personal Story Text */}
+                  {/* Personal Story Excerpt */}
                   {member.personalStory && (
                     <div
                       style={{
-                        background: "#fff8f9",
-                        borderLeft: "4px solid #be123c",
-                        padding: "12px 16px",
-                        borderRadius: "0 12px 12px 0",
-                        marginBottom: "16px",
-                        fontSize: "13.5px",
-                        color: "#334155",
-                        lineHeight: 1.65,
+                        background: "#FFF9FA",
+                        borderLeft: "4px solid #800F35",
+                        padding: "16px 20px",
+                        borderRadius: "0 14px 14px 0",
+                        marginBottom: items.length > 0 ? "22px" : 0,
+                        fontSize: "15.5px",
+                        color: "#3D3035",
+                        lineHeight: 1.72,
                       }}
                     >
                       {member.personalStory}
                     </div>
                   )}
 
-                  {/* 4-5 Photo Cards Grid with Short Story Under Each Photo */}
+                  {/* Large Story Cards Grid */}
                   {items.length > 0 && (
                     <div
                       style={{
                         display: "grid",
-                        gridTemplateColumns: "repeat(auto-fill, minmax(210px, 1fr))",
-                        gap: "14px",
+                        gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))",
+                        gap: "18px",
                       }}
                     >
                       {items.map((g, gIdx) => (
                         <div
                           key={g.id || gIdx}
                           onClick={() => g.image && setLightboxItem({ ...g, memberName: member.name })}
+                          className="liora-story-thumb-card"
                           style={{
-                            background: "#ffffff",
-                            border: "1px solid #ffe4e6",
-                            borderRadius: "14px",
+                            background: "#FFF9FA",
+                            border: "1px solid #E8B8C5",
+                            borderRadius: "18px",
                             overflow: "hidden",
                             cursor: g.image ? "pointer" : "default",
-                            boxShadow: "0 4px 12px rgba(0,0,0,0.03)",
                             display: "flex",
                             flexDirection: "column",
                           }}
                         >
-                          <div
-                            style={{
-                              height: "185px",
-                              background: "linear-gradient(135deg, #fff1f2, #ffe4e6)",
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              overflow: "hidden",
-                            }}
-                          >
-                            {g.image ? (
+                          {g.image && (
+                            <div style={{ height: "225px", overflow: "hidden", background: "#FCECEF" }}>
                               <img
                                 src={getImageUrl(g.image)}
                                 alt={g.caption || member.name}
-                                style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                                className="liora-story-img"
+                                style={{ width: "100%", height: "100%", objectFit: "cover", transition: "transform 0.35s ease" }}
                               />
-                            ) : (
-                              <span style={{ fontSize: "12px", fontWeight: "700", color: "#be123c" }}>
-                                🌸 ফটো শীঘ্রই যুক্ত হবে
-                              </span>
-                            )}
-                          </div>
-                          <div style={{ padding: "11px 12px", flex: 1 }}>
+                            </div>
+                          )}
+                          <div style={{ padding: "16px 18px", flex: 1 }}>
                             {g.caption && (
-                              <div style={{ fontSize: "13px", fontWeight: "800", color: "#881337", marginBottom: "4px" }}>
+                              <h4 style={{ margin: "0 0 6px", fontSize: "17px", fontWeight: "800", color: "#800F35", lineHeight: 1.35 }}>
                                 {g.caption}
-                              </div>
+                              </h4>
                             )}
                             {g.story && (
-                              <p style={{ margin: 0, fontSize: "12px", color: "#475569", lineHeight: 1.5 }}>
+                              <p style={{ margin: 0, fontSize: "15px", color: "#3D3035", lineHeight: 1.65 }}>
                                 {g.story}
                               </p>
                             )}
@@ -453,155 +680,286 @@ export default function TeamSpotlightSection({ aboutUs: initialAboutUs = null, c
         </div>
       )}
 
-      {/* MEMBER PERSONAL STORY + 4-5 PHOTO STORIES MODAL */}
+      {/* ACCESSIBLE MEMBER STORY MODAL */}
       {selectedMember && (
         <div
           onClick={() => setSelectedMember(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${selectedMember.name} Profile`}
           style={{
             position: "fixed",
             inset: 0,
-            background: "rgba(15, 23, 42, 0.7)",
+            background: "rgba(31, 17, 22, 0.72)",
+            backdropFilter: "blur(6px)",
             zIndex: 9999,
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
             padding: "16px",
             overflowY: "auto",
+            animation: "lioraFadeIn 0.2s ease-out",
           }}
         >
           <div
             onClick={(e) => e.stopPropagation()}
             style={{
-              background: "#ffffff",
+              background: "#FFF9FA",
               width: "100%",
-              maxWidth: "820px",
-              borderRadius: "22px",
-              padding: "24px",
+              maxWidth: "860px",
+              borderRadius: "24px",
+              padding: "clamp(20px, 3vw, 32px)",
               maxHeight: "90vh",
               overflowY: "auto",
-              border: "2px solid #fecdd3",
-              boxShadow: "0 25px 60px rgba(0,0,0,0.3)",
+              border: "1.5px solid #E8B8C5",
+              boxShadow: "0 28px 65px rgba(0, 0, 0, 0.35)",
             }}
           >
-            {/* Header */}
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "14px", borderBottom: "1px solid #ffe4e6", paddingBottom: "16px", marginBottom: "18px" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "14px", flexWrap: "wrap" }}>
-                <div style={{ width: "76px", height: "76px", borderRadius: "50%", overflow: "hidden", border: "3px solid #be123c", background: "#fff1f2", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+            {/* Modal Header */}
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "flex-start",
+                gap: "16px",
+                borderBottom: "1px solid #E8B8C5",
+                paddingBottom: "18px",
+                marginBottom: "20px",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: "16px", flexWrap: "wrap" }}>
+                <div
+                  style={{
+                    width: "84px",
+                    height: "84px",
+                    borderRadius: "50%",
+                    overflow: "hidden",
+                    border: "3px solid #800F35",
+                    background: "#FCECEF",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    flexShrink: 0,
+                  }}
+                >
                   {selectedMember.avatar ? (
-                    <img src={getImageUrl(selectedMember.avatar)} alt={selectedMember.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                    <img
+                      src={getImageUrl(selectedMember.avatar)}
+                      alt={selectedMember.name}
+                      style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                    />
                   ) : (
-                    <span style={{ fontSize: "24px", fontWeight: "900", color: "#be123c" }}>{getInitials(selectedMember.name)}</span>
+                    <span className="jt-luxury-serif" style={{ fontSize: "28px", fontWeight: "800", color: "#800F35" }}>
+                      {getInitials(selectedMember.name)}
+                    </span>
                   )}
                 </div>
                 <div>
-                  <h3 style={{ margin: "0 0 4px", fontSize: "20px", fontWeight: "900", color: "#0f172a" }}>
+                  <h3 style={{ margin: "0 0 6px", fontSize: "22px", fontWeight: "800", color: "#3D3035" }}>
                     {selectedMember.name}
                   </h3>
-                  <span style={{ background: "#fff1f2", color: "#be123c", border: "1px solid #fecdd3", padding: "3px 10px", borderRadius: "999px", fontSize: "11.5px", fontWeight: "800" }}>
+                  <div style={{ fontSize: "14px", fontWeight: "700", color: "#800F35", marginBottom: "8px" }}>
                     {selectedMember.role}
-                  </span>
-                  <div style={{ display: "flex", gap: "10px", marginTop: "8px", flexWrap: "wrap" }}>
-                    {selectedMember.facebookUrl && (
-                      <a href={selectedMember.facebookUrl} target="_blank" rel="noopener noreferrer" style={{ fontSize: "11.5px", fontWeight: "800", color: "#1d4ed8", textDecoration: "none" }}>
-                        📘 Facebook
-                      </a>
-                    )}
-                    {selectedMember.instagramUrl && (
-                      <a href={selectedMember.instagramUrl} target="_blank" rel="noopener noreferrer" style={{ fontSize: "11.5px", fontWeight: "800", color: "#db2777", textDecoration: "none" }}>
-                        📸 Instagram
-                      </a>
-                    )}
                   </div>
+                  {renderSocialLinks(selectedMember, false)}
                 </div>
               </div>
+
               <button
                 type="button"
+                aria-label="Close modal"
                 onClick={() => setSelectedMember(null)}
-                style={{ background: "#f1f5f9", border: "1px solid #cbd5e1", borderRadius: "10px", padding: "6px 12px", fontSize: "15px", fontWeight: "800", cursor: "pointer" }}
+                style={{
+                  background: "#FCECEF",
+                  color: "#800F35",
+                  border: "1px solid #E8B8C5",
+                  borderRadius: "999px",
+                  width: "38px",
+                  height: "38px",
+                  fontSize: "16px",
+                  fontWeight: "800",
+                  cursor: "pointer",
+                  flexShrink: 0,
+                }}
               >
                 ✕
               </button>
             </div>
 
             {/* Personal Story */}
-            <div style={{ background: "linear-gradient(135deg, #fff1f2, #ffffff)", border: "1px solid #fecdd3", borderRadius: "14px", padding: "16px 18px", marginBottom: "20px" }}>
-              <div style={{ fontSize: "12px", fontWeight: "900", color: "#be123c", marginBottom: "6px", textTransform: "uppercase" }}>
-                📖 Personal Story — আমার কথা
+            <div
+              style={{
+                background: "#FFFFFF",
+                border: "1px solid #E8B8C5",
+                borderRadius: "16px",
+                padding: "20px 22px",
+                marginBottom: "22px",
+              }}
+            >
+              <div style={{ fontSize: "12px", fontWeight: "800", color: "#800F35", marginBottom: "8px", letterSpacing: "1px", textTransform: "uppercase" }}>
+                Personal Story · আমার কথা
               </div>
-              <p style={{ margin: 0, fontSize: "14px", color: "#334155", lineHeight: 1.7, whiteSpace: "pre-line" }}>
+              <p style={{ margin: 0, fontSize: "15.5px", color: "#3D3035", lineHeight: 1.75, whiteSpace: "pre-line" }}>
                 {selectedMember.personalStory || selectedMember.tagline || "LIORA Beauty & Wear-এর সাথে আমার পথচলা।"}
               </p>
             </div>
 
-            {/* 4-5 Photo Stories */}
-            <h4 style={{ margin: "0 0 12px", fontSize: "15px", fontWeight: "900", color: "#0f172a" }}>
-              📸 ছবির গল্প ({(selectedMember.gallery || []).length}টি মুহূর্ত)
-            </h4>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: "14px" }}>
-              {(selectedMember.gallery || []).map((g, gIdx) => (
-                <div
-                  key={g.id || gIdx}
-                  onClick={() => g.image && setLightboxItem({ ...g, memberName: selectedMember.name })}
-                  style={{ border: "1px solid #e2e8f0", borderRadius: "14px", overflow: "hidden", background: "#fff", cursor: g.image ? "pointer" : "default" }}
-                >
-                  <div style={{ height: "175px", background: "#fff1f2", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
-                    {g.image ? (
-                      <img src={getImageUrl(g.image)} alt={g.caption || "Photo"} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                    ) : (
-                      <span style={{ fontSize: "12px", color: "#be123c", fontWeight: "700" }}>🖼️ ছবি #{gIdx + 1}</span>
-                    )}
+            {/* Story Cards Inside Modal */}
+            {(() => {
+              const modalStories = (selectedMember.gallery || []).filter(
+                (g) => (g.image && g.image.trim()) || (g.caption && g.caption.trim()) || (g.story && g.story.trim())
+              );
+              if (modalStories.length === 0) return null;
+
+              return (
+                <>
+                  <h4 style={{ margin: "0 0 14px", fontSize: "18px", fontWeight: "800", color: "#800F35" }}>
+                    কাজের মুহূর্ত ও গল্প ({modalStories.length})
+                  </h4>
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))",
+                      gap: "16px",
+                    }}
+                  >
+                    {modalStories.map((g, gIdx) => (
+                      <div
+                        key={g.id || gIdx}
+                        onClick={() => g.image && setLightboxItem({ ...g, memberName: selectedMember.name })}
+                        style={{
+                          border: "1px solid #E8B8C5",
+                          borderRadius: "16px",
+                          overflow: "hidden",
+                          background: "#FFFFFF",
+                          cursor: g.image ? "pointer" : "default",
+                        }}
+                      >
+                        {g.image && (
+                          <div style={{ height: "210px", background: "#FCECEF", overflow: "hidden" }}>
+                            <img
+                              src={getImageUrl(g.image)}
+                              alt={g.caption || "Story"}
+                              style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                            />
+                          </div>
+                        )}
+                        <div style={{ padding: "14px 16px" }}>
+                          {g.caption && (
+                            <div style={{ fontSize: "16.5px", fontWeight: "800", color: "#800F35", marginBottom: "5px" }}>
+                              {g.caption}
+                            </div>
+                          )}
+                          {g.story && (
+                            <p style={{ margin: 0, fontSize: "14.5px", color: "#3D3035", lineHeight: 1.6 }}>
+                              {g.story}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                  <div style={{ padding: "10px 12px" }}>
-                    {g.caption && <div style={{ fontSize: "13px", fontWeight: "800", color: "#881337", marginBottom: "4px" }}>{g.caption}</div>}
-                    {g.story && <p style={{ margin: 0, fontSize: "12px", color: "#475569", lineHeight: 1.5 }}>{g.story}</p>}
-                  </div>
-                </div>
-              ))}
-            </div>
+                </>
+              );
+            })()}
           </div>
         </div>
       )}
 
-      {/* PHOTO LIGHTBOX */}
+      {/* ACCESSIBLE PHOTO LIGHTBOX */}
       {lightboxItem && (
         <div
           onClick={() => setLightboxItem(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Photo Lightbox"
           style={{
             position: "fixed",
             inset: 0,
-            background: "rgba(0,0,0,0.85)",
+            background: "rgba(15, 10, 12, 0.88)",
+            backdropFilter: "blur(6px)",
             zIndex: 10000,
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
             padding: "20px",
+            animation: "lioraFadeIn 0.2s ease-out",
           }}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            style={{ background: "#fff", borderRadius: "18px", maxWidth: "640px", width: "100%", overflow: "hidden" }}
+            style={{
+              background: "#FFF9FA",
+              borderRadius: "20px",
+              maxWidth: "700px",
+              width: "100%",
+              overflow: "hidden",
+              border: "1.5px solid #E8B8C5",
+            }}
           >
             <img
               src={getImageUrl(lightboxItem.image)}
               alt={lightboxItem.caption || "Photo"}
-              style={{ width: "100%", maxHeight: "65vh", objectFit: "contain", background: "#0f172a", display: "block" }}
+              style={{ width: "100%", maxHeight: "65vh", objectFit: "contain", background: "#1f1116", display: "block" }}
             />
-            <div style={{ padding: "16px 20px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
-                <h4 style={{ margin: 0, fontSize: "16px", fontWeight: "900", color: "#881337" }}>
+            <div style={{ padding: "18px 22px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
+                <h4 style={{ margin: 0, fontSize: "18px", fontWeight: "800", color: "#800F35" }}>
                   {lightboxItem.caption || lightboxItem.memberName}
                 </h4>
-                <button type="button" onClick={() => setLightboxItem(null)} style={{ background: "#f1f5f9", border: "none", borderRadius: "8px", padding: "4px 10px", fontWeight: "800", cursor: "pointer" }}>
+                <button
+                  type="button"
+                  aria-label="Close photo"
+                  onClick={() => setLightboxItem(null)}
+                  style={{
+                    background: "#FCECEF",
+                    color: "#800F35",
+                    border: "1px solid #E8B8C5",
+                    borderRadius: "999px",
+                    width: "34px",
+                    height: "34px",
+                    fontWeight: "800",
+                    cursor: "pointer",
+                  }}
+                >
                   ✕
                 </button>
               </div>
               {lightboxItem.story && (
-                <p style={{ margin: 0, fontSize: "13.5px", color: "#334155", lineHeight: 1.6 }}>{lightboxItem.story}</p>
+                <p style={{ margin: 0, fontSize: "15px", color: "#3D3035", lineHeight: 1.65 }}>
+                  {lightboxItem.story}
+                </p>
               )}
             </div>
           </div>
         </div>
       )}
+
+      <style jsx>{`
+        @keyframes lioraFadeIn {
+          from { opacity: 0; transform: translateY(6px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        .liora-fade-in {
+          animation: lioraFadeIn 0.45s ease-out both;
+        }
+        .liora-editorial-card {
+          transition: transform 0.25s ease, box-shadow 0.25s ease;
+        }
+        .liora-editorial-card:hover {
+          transform: translateY(-4px);
+          box-shadow: 0 18px 40px rgba(128, 15, 53, 0.13) !important;
+        }
+        .liora-story-thumb-card:hover .liora-story-img {
+          transform: scale(1.04);
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .liora-fade-in, .liora-editorial-card, .liora-story-img {
+            animation: none !important;
+            transition: none !important;
+          }
+        }
+      `}</style>
     </section>
   );
 }

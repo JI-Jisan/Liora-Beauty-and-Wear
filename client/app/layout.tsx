@@ -87,8 +87,18 @@ export default function RootLayout({
     logo: `${siteUrl}/icon.svg`,
     description:
       "Shop 100% authentic cosmetics, luxury perfumes, skincare, and trendy fashion wear in Bangladesh.",
+    foundingDate: "2026",
+    founder: {
+      "@type": "Person",
+      name: "Jahidul Islam Jisan",
+      jobTitle: "Founder & Operations Lead",
+      url: `${siteUrl}/about-us`,
+      sameAs: ["https://www.facebook.com/share/19YizuGAnM/"],
+    },
+    sameAs: ["https://www.facebook.com/share/19YizuGAnM/"],
     address: {
       "@type": "PostalAddress",
+      addressLocality: "Dhaka",
       addressCountry: "BD",
     },
     potentialAction: {

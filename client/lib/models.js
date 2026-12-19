@@ -453,23 +453,36 @@ const SiteSettingsSchema = new mongoose.Schema(
 
     // About Us & 4-Member Team Stories
     aboutUs: {
+      heroTagline: { type: String, default: "Our Story · সৌন্দর্যের যাত্রা" },
+      heroImage: { type: String, default: "/images/about-hero-story.jpg" },
       headline: { type: String, default: "" },
       story: { type: String, default: "" },
       mission: { type: String, default: "" },
       vision: { type: String, default: "" },
       location: { type: String, default: "" },
       establishedYear: { type: String, default: "2026" },
+      journey: [
+        {
+          id: String,
+          step: String,
+          year: String,
+          title: String,
+          description: String,
+        },
+      ],
       teamMembers: [
         {
           id: String,
           name: String,
           role: String,
+          isFounder: { type: Boolean, default: false },
           tagline: String,
           personalStory: String,
           avatar: String,
           phone: String,
           facebookUrl: String,
           instagramUrl: String,
+          linkedinUrl: String,
           gallery: [
             {
               id: String,

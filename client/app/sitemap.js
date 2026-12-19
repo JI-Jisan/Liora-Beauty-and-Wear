@@ -8,6 +8,7 @@ export default async function sitemap() {
 
   const staticRoutes = [
     "",
+    "/about-us",
     "/products",
     "/brands",
     "/blog",

@@ -146,6 +146,31 @@ export default function AboutTeamManager({ siteSettings, onUpdateSettings }) {
     }));
   };
 
+  const handleHeroImageUpload = async (file) => {
+    if (!file || !file.type.startsWith("image/")) {
+      setNotice({ type: "error", text: "শুধুমাত্র JPG / PNG / WEBP ছবি আপলোড করুন।" });
+      return;
+    }
+    try {
+      setUploadingKey("hero-image");
+      setNotice({ type: "info", text: "⏳ Hero Brand Story ছবি আপলোড হচ্ছে..." });
+      const url = await uploadToCloudinary(file);
+      setAboutUs((prev) => ({ ...prev, heroImage: url }));
+      setNotice({ type: "success", text: "✅ Hero ছবি আপলোড সম্পন্ন! লাইভ করতে Save বাটনে চাপ দিন।" });
+    } catch (err) {
+      setNotice({ type: "error", text: "আপলোড ব্যর্থ: " + err.message });
+    } finally {
+      setUploadingKey("");
+    }
+  };
+
+  const updateJourneyField = (jIdx, field, val) => {
+    setAboutUs((prev) => ({
+      ...prev,
+      journey: (prev.journey || []).map((j, idx) => (idx === jIdx ? { ...j, [field]: val } : j)),
+    }));
+  };
+
   const handleSave = async () => {
     try {
       setSaving(true);
@@ -192,7 +217,7 @@ export default function AboutTeamManager({ siteSettings, onUpdateSettings }) {
         </div>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <Link
-            href="/about"
+            href="/about-us"
             target="_blank"
             style={{
               background: "#fff",
@@ -205,7 +230,7 @@ export default function AboutTeamManager({ siteSettings, onUpdateSettings }) {
               textDecoration: "none",
             }}
           >
-            👁️ লাইভ /about পেজ দেখুন
+            👁️ লাইভ /about-us পেজ দেখুন
           </Link>
           <button
             type="button"
@@ -247,8 +272,34 @@ export default function AboutTeamManager({ siteSettings, onUpdateSettings }) {
       {/* Brand Story Card */}
       <div style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: 14, padding: 18 }}>
         <h3 style={{ margin: "0 0 12px", fontSize: 15, fontWeight: 900, color: "#0f172a" }}>
-          🌸 LIORA-র মূল ব্র্যান্ড স্টোরি ও তথ্য
+          🌸 LIORA-র মূল ব্র্যান্ড স্টোরি, Hero Image ও তথ্য
         </h3>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 12, marginBottom: 12, alignItems: "center", background: "#fff9fa", border: "1px solid #fecdd3", borderRadius: 12, padding: 12 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <div style={{ width: 96, height: 72, borderRadius: 10, overflow: "hidden", border: "1px solid #e8b8c5", background: "#fcecef", flexShrink: 0 }}>
+              {aboutUs.heroImage ? (
+                <img src={getImageUrl(aboutUs.heroImage)} alt="Hero Story" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+              ) : null}
+            </div>
+            <div>
+              <label style={{ display: "inline-block", background: "#800F35", color: "#fff", padding: "6px 12px", borderRadius: 8, fontSize: 11.5, fontWeight: 800, cursor: "pointer" }}>
+                {uploadingKey === "hero-image" ? "⏳ আপলোড হচ্ছে..." : "🖼️ Hero Image আপলোড"}
+                <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => handleHeroImageUpload(e.target.files?.[0])} />
+              </label>
+              <div style={{ fontSize: 11, color: "#64748b", marginTop: 4 }}>অথবা ডিফল্ট: /images/about-hero-story.jpg</div>
+            </div>
+          </div>
+          <div>
+            <label style={{ display: "block", fontSize: 12, fontWeight: 800, color: "#334155", marginBottom: 4 }}>Hero ট্যাগলাইন (Eyebrow)</label>
+            <input
+              type="text"
+              value={aboutUs.heroTagline || ""}
+              onChange={(e) => setAboutUs({ ...aboutUs, heroTagline: e.target.value })}
+              placeholder="Our Story · সৌন্দর্যের যাত্রা"
+              style={{ width: "100%", padding: "8px 12px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: 13, boxSizing: "border-box" }}
+            />
+          </div>
+        </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12, marginBottom: 12 }}>
           <div>
             <label style={{ display: "block", fontSize: 12, fontWeight: 800, color: "#334155", marginBottom: 4 }}>হেডলাইন (Headline)</label>
@@ -429,6 +480,16 @@ export default function AboutTeamManager({ siteSettings, onUpdateSettings }) {
 
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10 }}>
                 <div>
+                  <label style={{ display: "block", fontSize: 11.5, fontWeight: 700, color: "#475569", marginBottom: 3 }}>LinkedIn Profile Link (SEO & Trust)</label>
+                  <input
+                    type="text"
+                    placeholder="https://linkedin.com/in/..."
+                    value={activeMember.linkedinUrl || ""}
+                    onChange={(e) => updateMemberField(activeMemberIdx, "linkedinUrl", e.target.value)}
+                    style={{ width: "100%", padding: "6px 10px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: 12, boxSizing: "border-box" }}
+                  />
+                </div>
+                <div>
                   <label style={{ display: "block", fontSize: 11.5, fontWeight: 700, color: "#475569", marginBottom: 3 }}>Facebook Link</label>
                   <input
                     type="text"
@@ -459,6 +520,14 @@ export default function AboutTeamManager({ siteSettings, onUpdateSettings }) {
                   />
                 </div>
               </div>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 12, fontWeight: 800, color: "#800F35", cursor: "pointer" }}>
+                <input
+                  type="checkbox"
+                  checked={!!activeMember.isFounder}
+                  onChange={(e) => updateMemberField(activeMemberIdx, "isFounder", e.target.checked)}
+                />
+                👑 এই সদস্যকে Founder হিসেবে আলাদা গুরুত্ব দিয়ে হাইলাইট করুন
+              </label>
             </div>
           </div>
 
@@ -554,6 +623,49 @@ export default function AboutTeamManager({ siteSettings, onUpdateSettings }) {
           </div>
         </div>
       )}
+
+      {/* Journey Milestones Editor */}
+      <div style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: 14, padding: 18 }}>
+        <h3 style={{ margin: "0 0 12px", fontSize: 15, fontWeight: 900, color: "#0f172a" }}>
+          🚀 05 · Our Journey — ব্র্যান্ডের পথচলার ধাপসমূহ
+        </h3>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 12 }}>
+          {(aboutUs.journey || []).map((j, jIdx) => (
+            <div key={j.id || jIdx} style={{ background: "#fff9fa", border: "1px solid #e8b8c5", borderRadius: 12, padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+              <div style={{ display: "flex", gap: 8 }}>
+                <input
+                  type="text"
+                  value={j.step || ""}
+                  onChange={(e) => updateJourneyField(jIdx, "step", e.target.value)}
+                  placeholder="01"
+                  style={{ width: 48, padding: "5px 8px", borderRadius: 6, border: "1px solid #cbd5e1", fontSize: 12, fontWeight: 800 }}
+                />
+                <input
+                  type="text"
+                  value={j.year || ""}
+                  onChange={(e) => updateJourneyField(jIdx, "year", e.target.value)}
+                  placeholder="সময়/ধাপ"
+                  style={{ flex: 1, padding: "5px 8px", borderRadius: 6, border: "1px solid #cbd5e1", fontSize: 12 }}
+                />
+              </div>
+              <input
+                type="text"
+                value={j.title || ""}
+                onChange={(e) => updateJourneyField(jIdx, "title", e.target.value)}
+                placeholder="শিরোনাম"
+                style={{ width: "100%", padding: "6px 8px", borderRadius: 6, border: "1px solid #cbd5e1", fontSize: 12.5, fontWeight: 800, boxSizing: "border-box" }}
+              />
+              <textarea
+                rows={2}
+                value={j.description || ""}
+                onChange={(e) => updateJourneyField(jIdx, "description", e.target.value)}
+                placeholder="বিস্তারিত বিবরণ"
+                style={{ width: "100%", padding: "6px 8px", borderRadius: 6, border: "1px solid #cbd5e1", fontSize: 11.5, boxSizing: "border-box" }}
+              />
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
