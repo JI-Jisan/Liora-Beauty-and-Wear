@@ -11,6 +11,7 @@ import ShopByConcern from "../components/ShopByConcern";
 import CuratedCombos from "../components/CuratedCombos";
 import BrandScroller from "../components/BrandScroller";
 import CustomerLove from "../components/CustomerLove";
+import TeamSpotlightSection from "../components/TeamSpotlightSection";
 import DualMiniBanners from "../components/DualMiniBanners";
 import MiddleStripBanner from "../components/MiddleStripBanner";
 import CampusCouponBar from "../components/CampusCouponBar";
@@ -77,6 +78,7 @@ export default function HomePage() {
           flashButtonText: data.flashButtonText || "Shop Flash Sale",
           flashButtonLink: data.flashButtonLink || "/products",
           flashDurationHours: data.flashDurationHours || 6,
+          aboutUs: data.aboutUs || null,
         });
       })
       .catch((err) => {
@@ -269,6 +271,9 @@ export default function HomePage() {
 
       {/* 10. 🏷️ TOP AUTHENTIC BRANDS SHOWCASE */}
       <BrandScroller />
+
+      {/* 10.5. 👥 MEET THE 4 FACES BEHIND LIORA */}
+      <TeamSpotlightSection aboutUs={siteSettings.aboutUs} compact={true} />
 
       {/* 11. 💬 REAL CUSTOMER LOVE & TESTIMONIALS */}
       <CustomerLove />

@@ -450,6 +450,37 @@ const SiteSettingsSchema = new mongoose.Schema(
     pathaoUsername: { type: String, default: "jahidulislam01910889@gmail.com" },
     pathaoPassword: { type: String, default: "Jisan889886@" },
     pathaoStoreId: { type: Number, default: 516414 },
+
+    // About Us & 4-Member Team Stories
+    aboutUs: {
+      headline: { type: String, default: "" },
+      story: { type: String, default: "" },
+      mission: { type: String, default: "" },
+      vision: { type: String, default: "" },
+      location: { type: String, default: "" },
+      establishedYear: { type: String, default: "2026" },
+      teamMembers: [
+        {
+          id: String,
+          name: String,
+          role: String,
+          tagline: String,
+          personalStory: String,
+          avatar: String,
+          phone: String,
+          facebookUrl: String,
+          instagramUrl: String,
+          gallery: [
+            {
+              id: String,
+              image: String,
+              caption: String,
+              story: String,
+            },
+          ],
+        },
+      ],
+    },
   },
   { timestamps: true }
 );

@@ -38,6 +38,9 @@ export default function Footer() {
                 <Link href="/order-tracking">Track Order</Link>
               </li>
               <li>
+                <Link href="/about">About Us (Our Team)</Link>
+              </li>
+              <li>
                 <Link href="/contact">Contact Us</Link>
               </li>
             </ul>

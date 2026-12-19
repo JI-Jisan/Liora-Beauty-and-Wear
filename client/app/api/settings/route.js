@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/db";
 import { SiteSettings } from "@/lib/models";
+import { DEFAULT_ABOUT_US, normalizeAboutUs } from "@/lib/aboutDefaults";
 
 const DEFAULT_SETTINGS = {
   brandName: "LIORA Beauty & Wear",
@@ -22,27 +23,35 @@ const DEFAULT_SETTINGS = {
   flashButtonText: "Shop Flash Sale",
   flashButtonLink: "/products",
   flashDurationHours: 6,
+  aboutUs: DEFAULT_ABOUT_US,
 };
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(req) {
+  const { searchParams } = new URL(req.url);
+  const isFresh = searchParams.get("fresh") === "1";
+  const cacheHeader = isFresh
+    ? "no-store, no-cache, must-revalidate, max-age=0"
+    : "public, s-maxage=90, stale-while-revalidate=600";
+
   try {
     await connectToDatabase();
-    let settings = await SiteSettings.findOne();
+    let settings = await SiteSettings.findOne().lean();
     if (!settings) {
-      settings = await SiteSettings.create(DEFAULT_SETTINGS);
+      const created = await SiteSettings.create(DEFAULT_SETTINGS);
+      settings = created.toObject();
     }
-    return NextResponse.json(settings, {
-      headers: {
-        "Cache-Control": "public, s-maxage=120, stale-while-revalidate=900",
+    return NextResponse.json(
+      {
+        ...settings,
+        aboutUs: normalizeAboutUs(settings.aboutUs),
       },
-    });
+      { headers: { "Cache-Control": cacheHeader } }
+    );
   } catch {
     return NextResponse.json(DEFAULT_SETTINGS, {
-      headers: {
-        "Cache-Control": "public, s-maxage=120, stale-while-revalidate=900",
-      },
+      headers: { "Cache-Control": cacheHeader },
     });
   }
 }
@@ -54,12 +63,16 @@ export async function PUT(req) {
     let settings = await SiteSettings.findOne();
 
     if (settings) {
-      settings = await SiteSettings.findByIdAndUpdate(settings._id, body, { new: true });
+      settings = await SiteSettings.findByIdAndUpdate(settings._id, body, { new: true }).lean();
     } else {
-      settings = await SiteSettings.create({ ...DEFAULT_SETTINGS, ...body });
+      const created = await SiteSettings.create({ ...DEFAULT_SETTINGS, ...body });
+      settings = created.toObject();
     }
 
-    return NextResponse.json(settings);
+    return NextResponse.json({
+      ...settings,
+      aboutUs: normalizeAboutUs(settings.aboutUs),
+    });
   } catch (error) {
     return NextResponse.json({ message: error.message }, { status: 500 });
   }

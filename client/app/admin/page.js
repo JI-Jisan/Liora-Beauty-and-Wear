@@ -16,6 +16,7 @@ import ErrorBoundary from "@/components/ErrorBoundary";
 import { buildTree, flattenWithPath } from "@/lib/categoryTree";
 import { useAuth } from "@/components/AuthProvider";
 import BannerManager from "@/components/admin/BannerManager";
+import AboutTeamManager from "@/components/admin/AboutTeamManager";
 import CampusCouponManager from "@/components/admin/CampusCouponManager";
 
 // Helper to get selected category ID and all its descendant category IDs
@@ -1040,6 +1041,16 @@ export default function AdminPage() {
             🖼️ Banners & Sliders (ব্যানার আপলোড)
           </li>
           <li
+            className={activeTab === "about_team" ? "active-tab" : ""}
+            onClick={() => {
+              setActiveTab("about_team");
+              setIsSidebarOpen(false);
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+          >
+            👥 About Us & 4 Team Stories
+          </li>
+          <li
             className={activeTab === "branding" ? "active-tab" : ""}
             onClick={() => {
               setActiveTab("branding");
@@ -1334,6 +1345,16 @@ export default function AdminPage() {
                 >
                   <div style={{ fontSize: "28px", marginBottom: "8px" }}>✨</div>
                   <h3 style={{ margin: "0", fontSize: "14px", color: "#334155", fontWeight: "800", textAlign: "center" }}>Branding</h3>
+                </div>
+
+                {/* About Us & 4-Member Team Box */}
+                <div 
+                  onClick={() => { setActiveTab("about_team"); window.scrollTo(0,0); }}
+                  style={{ background: "linear-gradient(135deg, #fff1f2, #ffffff)", padding: "18px 10px", borderRadius: "16px", border: "1.5px solid #fecdd3", cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", boxShadow: "0 2px 8px rgba(190,18,60,0.08)" }}
+                >
+                  <div style={{ fontSize: "28px", marginBottom: "8px" }}>👥</div>
+                  <h3 style={{ margin: "0", fontSize: "14px", color: "#be123c", fontWeight: "800", textAlign: "center" }}>About Us & Team</h3>
+                  <span style={{ fontSize: "11px", color: "#9f1239", textAlign: "center", marginTop: "2px", fontWeight: "600" }}>4 Members & Stories</span>
                 </div>
 
                 {/* Wholesale Quotations Box */}
@@ -1797,6 +1818,16 @@ export default function AdminPage() {
           {activeTab === "banners" && (
             <div style={{ gridColumn: "1 / -1", width: "100%" }}>
               <BannerManager
+                siteSettings={settings}
+                onUpdateSettings={(updated) => setSettings((prev) => ({ ...prev, ...updated }))}
+              />
+            </div>
+          )}
+
+          {/* About Us & Team Tab */}
+          {activeTab === "about_team" && (
+            <div style={{ gridColumn: "1 / -1", width: "100%" }}>
+              <AboutTeamManager
                 siteSettings={settings}
                 onUpdateSettings={(updated) => setSettings((prev) => ({ ...prev, ...updated }))}
               />
