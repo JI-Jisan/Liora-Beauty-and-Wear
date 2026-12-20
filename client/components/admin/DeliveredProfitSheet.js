@@ -139,6 +139,8 @@ export default function DeliveredProfitSheet() {
     let totalCost = 0;
     let totalDiscount = 0;
     let totalDelDeduction = 0;
+    let totalResellerCut = 0;
+    let totalNetRevenue = 0;
     let totalProfit = 0;
 
     let receivedCount = 0;
@@ -150,10 +152,12 @@ export default function DeliveredProfitSheet() {
     let unreceivedProfit = 0;
 
     for (const o of filteredOrders) {
-      totalSell += o.itemsSellTotal;
+      totalSell += o.grossCollection ?? o.itemsSellTotal;
       totalCost += o.itemsCostTotal;
       totalDiscount += o.discount;
       totalDelDeduction += o.deliveryCostDeduction;
+      totalResellerCut += o.resellerProfit || 0;
+      totalNetRevenue += o.netRevenue;
       totalProfit += o.netProfit;
 
       if (o.paymentReceived) {
@@ -173,6 +177,8 @@ export default function DeliveredProfitSheet() {
       totalCost,
       totalDiscount,
       totalDelDeduction,
+      totalResellerCut,
+      totalNetRevenue,
       totalProfit,
       receivedCount,
       receivedAmount,
@@ -193,15 +199,16 @@ export default function DeliveredProfitSheet() {
     return selectedOrders.reduce(
       (acc, o) => {
         acc.count += 1;
-        acc.sell += o.itemsSellTotal;
+        acc.sell += o.grossCollection ?? o.itemsSellTotal;
         acc.cost += o.itemsCostTotal;
         acc.discount += o.discount;
         acc.delDeduction += o.deliveryCostDeduction;
+        acc.resellerCut += o.resellerProfit || 0;
         acc.netRevenue += o.netRevenue;
         acc.profit += o.netProfit;
         return acc;
       },
-      { count: 0, sell: 0, cost: 0, discount: 0, delDeduction: 0, netRevenue: 0, profit: 0 }
+      { count: 0, sell: 0, cost: 0, discount: 0, delDeduction: 0, resellerCut: 0, netRevenue: 0, profit: 0 }
     );
   }, [selectedOrders]);
 
@@ -327,6 +334,10 @@ export default function DeliveredProfitSheet() {
       serial: order.serial,
       customerName: order.customerName,
       createdAt: order.createdAt,
+      isReseller: Boolean(order.isReseller),
+      resellerName: order.resellerName || "",
+      customerCodAmount: order.customerCodAmount || 0,
+      resellerProfit: order.resellerProfit || 0,
       items: (order.items || []).map((it) => ({ ...it })),
       discount: order.discount,
       deliveryCharge: order.deliveryCharge,
@@ -372,6 +383,12 @@ export default function DeliveredProfitSheet() {
             editingOrder.deliveryCostDeduction === "" || editingOrder.deliveryCostDeduction === null
               ? null
               : Math.max(0, Number(editingOrder.deliveryCostDeduction) || 0),
+          customerCodAmount: editingOrder.isReseller
+            ? Math.max(0, Number(editingOrder.customerCodAmount) || 0)
+            : undefined,
+          resellerProfit: editingOrder.isReseller
+            ? Math.max(0, Number(editingOrder.resellerProfit) || 0)
+            : undefined,
           profitNote: editingOrder.profitNote || "",
           paymentReceived: Boolean(editingOrder.paymentReceived),
           paymentReceivedMethod: editingOrder.paymentReceivedMethod || "",
@@ -404,14 +421,16 @@ export default function DeliveredProfitSheet() {
       "Serial",
       "Order ID",
       "Date",
+      "Type",
       "Customer",
       "Phone",
       "Products Breakdown",
+      "Gross COD / Sell (Tk)",
+      "Reseller Cut (-Tk)",
+      "Delivery Minus (-Tk)",
+      "Discount (-Tk)",
+      "LIORA Net Revenue (Tk)",
       "Order Costing (Tk)",
-      "Order Selling (Tk)",
-      "Discount (Tk)",
-      "Customer Delivery Paid (Tk)",
-      "Free Delivery / Courier Minus (Tk)",
       "Order Net Profit (Tk)",
       "Payment Received?",
       "Payment Method",
@@ -429,14 +448,16 @@ export default function DeliveredProfitSheet() {
         idx + 1,
         o.orderNumber,
         formatDate(o.createdAt),
+        o.isReseller ? `Reseller (${o.resellerName})` : o.orderType,
         o.customerName,
         o.phone,
         breakdown,
-        o.itemsCostTotal,
-        o.itemsSellTotal,
-        o.discount,
-        o.deliveryCharge,
+        o.grossCollection ?? o.itemsSellTotal,
+        o.resellerProfit || 0,
         o.deliveryCostDeduction,
+        o.discount,
+        o.netRevenue,
+        o.itemsCostTotal,
         o.netProfit,
         o.paymentReceived ? "DONE" : "PENDING",
         o.paymentReceivedMethod || "",
@@ -451,14 +472,16 @@ export default function DeliveredProfitSheet() {
       "",
       "TOTAL",
       "",
+      "",
       `${targetList.length} Orders`,
       "",
       "",
-      targetList.reduce((s, o) => s + o.itemsCostTotal, 0),
-      targetList.reduce((s, o) => s + o.itemsSellTotal, 0),
-      targetList.reduce((s, o) => s + o.discount, 0),
-      targetList.reduce((s, o) => s + o.deliveryCharge, 0),
+      targetList.reduce((s, o) => s + (o.grossCollection ?? o.itemsSellTotal), 0),
+      targetList.reduce((s, o) => s + (o.resellerProfit || 0), 0),
       targetList.reduce((s, o) => s + o.deliveryCostDeduction, 0),
+      targetList.reduce((s, o) => s + o.discount, 0),
+      targetList.reduce((s, o) => s + o.netRevenue, 0),
+      targetList.reduce((s, o) => s + o.itemsCostTotal, 0),
       summaryProfit,
       "",
       "",
@@ -489,9 +512,13 @@ export default function DeliveredProfitSheet() {
     );
     const disc = Math.max(0, Number(editingOrder.discount) || 0);
     const delDed = Math.max(0, Number(editingOrder.deliveryCostDeduction) || 0);
-    const netSell = Math.max(0, sell - disc);
-    const profit = netSell - cost - delDed;
-    return { cost, sell, disc, delDed, netSell, profit };
+    const cod = Math.max(0, Number(editingOrder.customerCodAmount) || 0);
+    const resCut = editingOrder.isReseller ? Math.max(0, Number(editingOrder.resellerProfit) || 0) : 0;
+    const netSell = editingOrder.isReseller
+      ? Math.max(0, cod - delDed - resCut - disc)
+      : Math.max(0, sell - disc - delDed);
+    const profit = netSell - cost;
+    return { cost, sell, disc, delDed, cod, resCut, netSell, profit };
   }, [editingOrder]);
 
   return (
@@ -592,16 +619,20 @@ export default function DeliveredProfitSheet() {
         }}
       >
         <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: "14px", padding: "14px 16px" }}>
-          <div style={{ fontSize: "11.5px", fontWeight: "800", color: "#64748b" }}>📦 ডেলিভার্ড বিক্রি ({kpi.count} অর্ডার)</div>
+          <div style={{ fontSize: "11.5px", fontWeight: "800", color: "#64748b" }}>📦 মোট COD / বিক্রি ({kpi.count} অর্ডার)</div>
           <div style={{ fontSize: "22px", fontWeight: "900", color: "#0f172a", marginTop: "4px" }}>{formatMoney(kpi.totalSell)}</div>
-          <div style={{ fontSize: "11.5px", color: "#475569", marginTop: "2px" }}>ডিসকাউন্ট মাইনাস: -{formatMoney(kpi.totalDiscount)}</div>
+          <div style={{ fontSize: "11.5px", color: "#475569", marginTop: "2px" }}>
+            লিওরা পাবে: {formatMoney(kpi.totalNetRevenue)} {kpi.totalResellerCut > 0 ? `• রিসেলার (-): ${formatMoney(kpi.totalResellerCut)}` : ""}
+          </div>
         </div>
 
         <div style={{ background: "#ffffff", border: "1px solid #fecaca", borderRadius: "14px", padding: "14px 16px" }}>
-          <div style={{ fontSize: "11.5px", fontWeight: "800", color: "#b91c1c" }}>🧾 কেনা + ফ্রি ডেলিভারি মাইনাস</div>
-          <div style={{ fontSize: "22px", fontWeight: "900", color: "#dc2626", marginTop: "4px" }}>{formatMoney(kpi.totalCost + kpi.totalDelDeduction)}</div>
+          <div style={{ fontSize: "11.5px", fontWeight: "800", color: "#b91c1c" }}>🧾 কেনা + রিসেলার + ডেলিভারি (-)</div>
+          <div style={{ fontSize: "22px", fontWeight: "900", color: "#dc2626", marginTop: "4px" }}>
+            {formatMoney(kpi.totalCost + kpi.totalDelDeduction + kpi.totalResellerCut + kpi.totalDiscount)}
+          </div>
           <div style={{ fontSize: "11.5px", color: "#64748b", marginTop: "2px" }}>
-            পণ্য কেনা: {formatMoney(kpi.totalCost)} • ডেলিভারি (-): {formatMoney(kpi.totalDelDeduction)}
+            কেনা: {formatMoney(kpi.totalCost)} • ডেল(-): {formatMoney(kpi.totalDelDeduction)}{kpi.totalResellerCut > 0 ? ` • রিসেলার: ${formatMoney(kpi.totalResellerCut)}` : ""}
           </div>
         </div>
 
@@ -849,18 +880,24 @@ export default function DeliveredProfitSheet() {
 
             <div style={{ display: "flex", gap: "16px", flexWrap: "wrap", alignItems: "center" }}>
               <div>
-                <div style={{ fontSize: "10.5px", color: "#fecdd3" }}>মোট বিক্রি</div>
+                <div style={{ fontSize: "10.5px", color: "#fecdd3" }}>মোট COD / বিক্রি</div>
                 <div style={{ fontSize: "16px", fontWeight: "900" }}>{formatMoney(selectedSummary.sell)}</div>
+              </div>
+              {selectedSummary.resellerCut > 0 && (
+                <div>
+                  <div style={{ fontSize: "10.5px", color: "#fecdd3" }}>রিসেলারের টাকা (-)</div>
+                  <div style={{ fontSize: "16px", fontWeight: "900" }}>-{formatMoney(selectedSummary.resellerCut)}</div>
+                </div>
+              )}
+              <div>
+                <div style={{ fontSize: "10.5px", color: "#fecdd3" }}>ডেলিভারি/ছাড় (-)</div>
+                <div style={{ fontSize: "16px", fontWeight: "900" }}>
+                  -{formatMoney(selectedSummary.delDeduction + selectedSummary.discount)}
+                </div>
               </div>
               <div>
                 <div style={{ fontSize: "10.5px", color: "#fecdd3" }}>মোট কেনা</div>
                 <div style={{ fontSize: "16px", fontWeight: "900" }}>{formatMoney(selectedSummary.cost)}</div>
-              </div>
-              <div>
-                <div style={{ fontSize: "10.5px", color: "#fecdd3" }}>ডেলিভারি/ডিসকাউন্ট (-)</div>
-                <div style={{ fontSize: "16px", fontWeight: "900" }}>
-                  -{formatMoney(selectedSummary.delDeduction + selectedSummary.discount)}
-                </div>
               </div>
               <div style={{ background: "#ffffff", color: "#065f46", padding: "8px 16px", borderRadius: "12px" }}>
                 <div style={{ fontSize: "10.5px", fontWeight: "800" }}>সিলেক্টেড মোট নিট লাভ</div>
@@ -1178,8 +1215,8 @@ export default function DeliveredProfitSheet() {
                   <div
                     style={{
                       display: "grid",
-                      gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
-                      gap: "8px",
+                      gridTemplateColumns: "repeat(auto-fit, minmax(135px, 1fr))",
+                      gap: "10px",
                       background: "#fff9fa",
                       border: "1px solid #fecdd3",
                       borderRadius: "12px",
@@ -1187,32 +1224,80 @@ export default function DeliveredProfitSheet() {
                       alignItems: "center",
                     }}
                   >
-                    <div>
-                      <div style={{ fontSize: "11px", color: "#64748b", fontWeight: "700" }}>অর্ডার মোট কেনা</div>
-                      <div style={{ fontSize: "15px", fontWeight: "900", color: hasZeroCost ? "#dc2626" : "#0f172a" }}>
-                        {formatMoney(ord.itemsCostTotal)}
-                      </div>
-                    </div>
+                    {ord.isReseller ? (
+                      <>
+                        <div>
+                          <div style={{ fontSize: "11px", color: "#800F35", fontWeight: "800" }}>💵 কাস্টমার COD</div>
+                          <div style={{ fontSize: "15px", fontWeight: "900", color: "#0f172a" }}>
+                            {formatMoney(ord.customerCodAmount)}
+                          </div>
+                        </div>
 
-                    <div>
-                      <div style={{ fontSize: "11px", color: "#64748b", fontWeight: "700" }}>অর্ডার বিক্রি {ord.discount > 0 ? `(ছাড় -${formatMoney(ord.discount)})` : ""}</div>
-                      <div style={{ fontSize: "15px", fontWeight: "900", color: "#0f172a" }}>
-                        {formatMoney(ord.netRevenue)}
-                      </div>
-                    </div>
+                        <div>
+                          <div style={{ fontSize: "11px", color: "#be185d", fontWeight: "800" }}>
+                            🤝 রিসেলার পায় (-)
+                          </div>
+                          <div style={{ fontSize: "15px", fontWeight: "900", color: "#be185d" }}>
+                            -{formatMoney(ord.resellerProfit)}
+                          </div>
+                          {ord.resellerName && (
+                            <div style={{ fontSize: "10.5px", color: "#64748b" }}>{ord.resellerName}</div>
+                          )}
+                        </div>
 
-                    <div>
-                      <div style={{ fontSize: "11px", color: "#64748b", fontWeight: "700" }}>
-                        {ord.isFreeDelivery ? "🚚 ফ্রি ডেলিভারি মাইনাস" : `ডেলিভারি (কাস্টমার ${formatMoney(ord.deliveryCharge)})`}
-                      </div>
-                      <div style={{ fontSize: "15px", fontWeight: "900", color: ord.deliveryCostDeduction > 0 ? "#dc2626" : "#15803d" }}>
-                        {ord.deliveryCostDeduction > 0 ? `-${formatMoney(ord.deliveryCostDeduction)}` : "৳0 মাইনাস"}
-                      </div>
-                    </div>
+                        <div>
+                          <div style={{ fontSize: "11px", color: "#64748b", fontWeight: "700" }}>
+                            {ord.isFreeDelivery ? "🚚 ফ্রি ডেলিভারি (-)" : "🚚 ডেলিভারি (-)"}
+                          </div>
+                          <div style={{ fontSize: "15px", fontWeight: "900", color: "#dc2626" }}>
+                            -{formatMoney(ord.deliveryCostDeduction)}
+                          </div>
+                        </div>
+
+                        <div>
+                          <div style={{ fontSize: "11px", color: "#64748b", fontWeight: "700" }}>
+                            লিওরা পায় • কেনা
+                          </div>
+                          <div style={{ fontSize: "13.5px", fontWeight: "900", color: "#0f172a" }}>
+                            {formatMoney(ord.netRevenue)}{" "}
+                            <span style={{ color: hasZeroCost ? "#dc2626" : "#64748b", fontWeight: "700" }}>
+                              − {formatMoney(ord.itemsCostTotal)}
+                            </span>
+                          </div>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div>
+                          <div style={{ fontSize: "11px", color: "#64748b", fontWeight: "700" }}>অর্ডার মোট কেনা</div>
+                          <div style={{ fontSize: "15px", fontWeight: "900", color: hasZeroCost ? "#dc2626" : "#0f172a" }}>
+                            {formatMoney(ord.itemsCostTotal)}
+                          </div>
+                        </div>
+
+                        <div>
+                          <div style={{ fontSize: "11px", color: "#64748b", fontWeight: "700" }}>
+                            অর্ডার বিক্রি {ord.discount > 0 ? `(ছাড় -${formatMoney(ord.discount)})` : ""}
+                          </div>
+                          <div style={{ fontSize: "15px", fontWeight: "900", color: "#0f172a" }}>
+                            {formatMoney(ord.itemsSellTotal - ord.discount)}
+                          </div>
+                        </div>
+
+                        <div>
+                          <div style={{ fontSize: "11px", color: "#64748b", fontWeight: "700" }}>
+                            {ord.isFreeDelivery ? "🚚 ফ্রি ডেলিভারি মাইনাস" : `ডেলিভারি (কাস্টমার ${formatMoney(ord.deliveryCharge)})`}
+                          </div>
+                          <div style={{ fontSize: "15px", fontWeight: "900", color: ord.deliveryCostDeduction > 0 ? "#dc2626" : "#15803d" }}>
+                            {ord.deliveryCostDeduction > 0 ? `-${formatMoney(ord.deliveryCostDeduction)}` : "৳0 মাইনাস"}
+                          </div>
+                        </div>
+                      </>
+                    )}
 
                     <div style={{ background: ord.netProfit >= 0 ? "#ecfdf5" : "#fef2f2", border: `1px solid ${ord.netProfit >= 0 ? "#86efac" : "#fecaca"}`, borderRadius: "10px", padding: "6px 12px" }}>
                       <div style={{ fontSize: "10.5px", fontWeight: "800", color: ord.netProfit >= 0 ? "#15803d" : "#b91c1c" }}>
-                        অর্ডারের নিট লাভ
+                        লিওরার নিট লাভ
                       </div>
                       <div style={{ fontSize: "18px", fontWeight: "900", color: ord.netProfit >= 0 ? "#15803d" : "#dc2626" }}>
                         {formatMoney(ord.netProfit)}
@@ -1306,11 +1391,22 @@ export default function DeliveredProfitSheet() {
                       ))}
                     </td>
                     <td style={{ padding: "10px 6px", textAlign: "right", whiteSpace: "nowrap" }}>
-                      <div>কেনা: <strong>{formatMoney(ord.itemsCostTotal)}</strong></div>
-                      <div>বিক্রি: <strong>{formatMoney(ord.netRevenue)}</strong></div>
-                      <div style={{ color: ord.deliveryCostDeduction > 0 ? "#dc2626" : "#64748b", fontSize: "11px" }}>
-                        {ord.isFreeDelivery ? `ফ্রি ডেল: -${formatMoney(ord.deliveryCostDeduction)}` : `ডেল (-): -${formatMoney(ord.deliveryCostDeduction)}`}
-                      </div>
+                      {ord.isReseller ? (
+                        <>
+                          <div>COD: <strong>{formatMoney(ord.customerCodAmount)}</strong></div>
+                          <div style={{ color: "#be185d", fontSize: "11px" }}>রিসেলার: <strong>-{formatMoney(ord.resellerProfit)}</strong></div>
+                          <div style={{ color: "#dc2626", fontSize: "11px" }}>ডেল (-): -{formatMoney(ord.deliveryCostDeduction)}</div>
+                          <div>কেনা: <strong>{formatMoney(ord.itemsCostTotal)}</strong></div>
+                        </>
+                      ) : (
+                        <>
+                          <div>কেনা: <strong>{formatMoney(ord.itemsCostTotal)}</strong></div>
+                          <div>বিক্রি: <strong>{formatMoney(ord.itemsSellTotal - ord.discount)}</strong></div>
+                          <div style={{ color: ord.deliveryCostDeduction > 0 ? "#dc2626" : "#64748b", fontSize: "11px" }}>
+                            {ord.isFreeDelivery ? `ফ্রি ডেল: -${formatMoney(ord.deliveryCostDeduction)}` : `ডেল (-): -${formatMoney(ord.deliveryCostDeduction)}`}
+                          </div>
+                        </>
+                      )}
                     </td>
                     <td style={{ padding: "10px 6px", textAlign: "right", whiteSpace: "nowrap" }}>
                       <div style={{ fontSize: "15px", fontWeight: "900", color: ord.netProfit >= 0 ? "#15803d" : "#dc2626" }}>
@@ -1499,6 +1595,71 @@ export default function DeliveredProfitSheet() {
               ))}
             </div>
 
+            {/* Reseller COD & Reseller Payout Section (only for reseller orders) */}
+            {editingOrder.isReseller && (
+              <div style={{ background: "#fdf2f8", border: "1.5px solid #fbcfe8", borderRadius: "12px", padding: "12px", marginBottom: "14px" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", marginBottom: "10px" }}>
+                  <strong style={{ fontSize: "13px", color: "#9d174d" }}>
+                    🤝 রিসেলার COD কালেকশন ও রিসেলার পাওনা ({editingOrder.resellerName || "Reseller"})
+                  </strong>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const itemsSell = (editingOrder.items || []).reduce(
+                        (s, it) => s + (Number(it.sellPrice) || 0) * Math.max(1, Number(it.quantity) || 1),
+                        0
+                      );
+                      const autoResellerProfit = Math.max(
+                        0,
+                        (Number(editingOrder.customerCodAmount) || 0) -
+                          itemsSell -
+                          (Number(editingOrder.deliveryCostDeduction) || 0)
+                      );
+                      setEditingOrder({ ...editingOrder, resellerProfit: autoResellerProfit });
+                    }}
+                    style={{
+                      background: "#ffffff",
+                      color: "#be185d",
+                      border: "1px solid #f9a8d4",
+                      padding: "4px 10px",
+                      borderRadius: "6px",
+                      fontSize: "11px",
+                      fontWeight: "800",
+                      cursor: "pointer",
+                    }}
+                  >
+                    🔄 অটো রিসেলার লাভ হিসাব
+                  </button>
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "10px" }}>
+                  <div>
+                    <label style={{ display: "block", fontSize: "11px", fontWeight: "800", color: "#831843", marginBottom: "3px" }}>
+                      কাস্টমার COD কালেকশন (৳)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={editingOrder.customerCodAmount}
+                      onChange={(e) => setEditingOrder({ ...editingOrder, customerCodAmount: e.target.value })}
+                      style={{ width: "100%", padding: "7px 10px", borderRadius: "8px", border: "1px solid #f9a8d4", fontWeight: "800", boxSizing: "border-box" }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: "block", fontSize: "11px", fontWeight: "800", color: "#be185d", marginBottom: "3px" }}>
+                      রিসেলারের টাকা / লাভ বাদ (-) (৳)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={editingOrder.resellerProfit}
+                      onChange={(e) => setEditingOrder({ ...editingOrder, resellerProfit: e.target.value })}
+                      style={{ width: "100%", padding: "7px 10px", borderRadius: "8px", border: "1px solid #f9a8d4", fontWeight: "800", boxSizing: "border-box" }}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Order-level Discount & Delivery Deduction */}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "12px", marginBottom: "14px" }}>
               <div>
@@ -1572,7 +1733,9 @@ export default function DeliveredProfitSheet() {
             {editPreview && (
               <div style={{ background: "#ecfdf5", border: "1.5px solid #86efac", borderRadius: "12px", padding: "12px 16px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px", marginBottom: "16px" }}>
                 <div style={{ fontSize: "12.5px", color: "#065f46", fontWeight: "700" }}>
-                  বিক্রি {formatMoney(editPreview.sell)} − ছাড় {formatMoney(editPreview.disc)} − কেনা {formatMoney(editPreview.cost)} − ডেলিভারি মাইনাস {formatMoney(editPreview.delDed)}
+                  {editingOrder.isReseller
+                    ? `COD ${formatMoney(editPreview.cod)} − রিসেলার ${formatMoney(editPreview.resCut)} − ডেলিভারি ${formatMoney(editPreview.delDed)} − ছাড় ${formatMoney(editPreview.disc)} − কেনা ${formatMoney(editPreview.cost)}`
+                    : `বিক্রি ${formatMoney(editPreview.sell)} − ছাড় ${formatMoney(editPreview.disc)} − কেনা ${formatMoney(editPreview.cost)} − ডেলিভারি মাইনাস ${formatMoney(editPreview.delDed)}`}
                 </div>
                 <div style={{ fontSize: "18px", fontWeight: "900", color: editPreview.profit >= 0 ? "#15803d" : "#dc2626" }}>
                   নতুন নিট লাভ: {formatMoney(editPreview.profit)}

@@ -7,18 +7,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-function computeDefaultCourierDeduction(order, deliveryInside = 70, deliveryOutside = 130) {
-  if (
-    order.deliveryCostDeduction !== null &&
-    order.deliveryCostDeduction !== undefined &&
-    !Number.isNaN(Number(order.deliveryCostDeduction))
-  ) {
-    return Math.max(0, Number(order.deliveryCostDeduction));
-  }
-  const customerPaidDelivery = Number(order.deliveryCharge || 0);
-  if (customerPaidDelivery > 0) return 0;
-
-  // Free delivery (deliveryCharge === 0): deduct real courier fee from profit
+function computeFreeDeliveryDefault(order, deliveryInside = 70, deliveryOutside = 130) {
   const zone = String(order.deliveryZone || "").toLowerCase();
   const dtype = String(order.deliveryType || "").toLowerCase();
   if (dtype === "urgent") return 250;
@@ -26,6 +15,30 @@ function computeDefaultCourierDeduction(order, deliveryInside = 70, deliveryOuts
     return deliveryOutside;
   }
   return deliveryInside;
+}
+
+function computeDeliveryDeduction(order, deliveryInside = 70, deliveryOutside = 130) {
+  if (
+    order.deliveryCostDeduction !== null &&
+    order.deliveryCostDeduction !== undefined &&
+    !Number.isNaN(Number(order.deliveryCostDeduction))
+  ) {
+    return Math.max(0, Number(order.deliveryCostDeduction));
+  }
+  const customerPaidDelivery = Math.max(0, Number(order.deliveryCharge || 0));
+
+  // Reseller COD includes customer delivery fee when > 0, so Pathao deducts it from COD.
+  // If deliveryCharge === 0 (Free Delivery), Pathao still deducts zone delivery charge.
+  if (order.orderType === "reseller") {
+    return customerPaidDelivery > 0
+      ? customerPaidDelivery
+      : computeFreeDeliveryDefault(order, deliveryInside, deliveryOutside);
+  }
+
+  // Normal retail/wholesale: customer deliveryCharge is already excluded from itemsSellTotal.
+  // Only when deliveryCharge === 0 (Free Delivery), courier cost comes out of our profit.
+  if (customerPaidDelivery > 0) return 0;
+  return computeFreeDeliveryDefault(order, deliveryInside, deliveryOutside);
 }
 
 export async function GET(req) {
@@ -50,7 +63,6 @@ export async function GET(req) {
     const deliveryInside = Number(settingsDoc?.deliveryInside || 70);
     const deliveryOutside = Number(settingsDoc?.deliveryOutside || 130);
 
-    // Collect product IDs whose snapshot buying price is 0 so admin can one-click fill from catalog if desired
     const zeroCostProductIds = new Set();
     for (const o of orders) {
       for (const it of o.items || []) {
@@ -104,10 +116,23 @@ export async function GET(req) {
       const itemsSellTotal = items.reduce((s, it) => s + it.lineSell, 0);
       const discount = Math.max(0, Number(order.discount || 0));
       const deliveryCharge = Math.max(0, Number(order.deliveryCharge || 0));
-      const deliveryCostDeduction = computeDefaultCourierDeduction(order, deliveryInside, deliveryOutside);
       const isFreeDelivery = deliveryCharge === 0;
-      const netRevenue = Math.max(0, itemsSellTotal - discount);
-      const netProfit = netRevenue - itemsCostTotal - deliveryCostDeduction;
+      const deliveryCostDeduction = computeDeliveryDeduction(order, deliveryInside, deliveryOutside);
+
+      const isReseller = order.orderType === "reseller";
+      const rd = order.resellerDetails || {};
+      const customerCodAmount = isReseller
+        ? Math.max(0, Number(rd.customerCodAmount || order.total || itemsSellTotal + deliveryCharge))
+        : 0;
+      const resellerProfit = isReseller ? Math.max(0, Number(rd.resellerProfit || 0)) : 0;
+
+      // For Reseller: Pathao collects customerCodAmount -> deduct courier delivery fee, reseller's share, and discount -> remainder is LIORA's net revenue.
+      // For Retail/Wholesale: itemsSellTotal - discount is LIORA's product revenue; subtract free-delivery courier cost if free delivery.
+      const grossCollection = isReseller ? customerCodAmount : itemsSellTotal;
+      const netRevenue = isReseller
+        ? Math.max(0, customerCodAmount - deliveryCostDeduction - resellerProfit - discount)
+        : Math.max(0, itemsSellTotal - discount - deliveryCostDeduction);
+      const netProfit = netRevenue - itemsCostTotal;
 
       return {
         _id: String(order._id),
@@ -120,6 +145,12 @@ export async function GET(req) {
         district: order.district || "",
         thana: order.thana || "",
         orderType: order.orderType || "retail",
+        isReseller,
+        resellerName: rd.resellerName || rd.storeName || "",
+        resellerStore: rd.storeName || "",
+        customerCodAmount,
+        resellerProfit,
+        grossCollection,
         shippedBy: order.shippedBy || "Jisan",
         courierStatus: order.courierDetails?.courierStatus || "",
         consignmentId: order.courierDetails?.consignmentId || "",
@@ -262,13 +293,31 @@ export async function PATCH(req) {
       if (body.deliveryCharge !== undefined) {
         order.deliveryCharge = Math.max(0, Number(body.deliveryCharge) || 0);
       }
-      if (body.deliveryCostDeduction !== undefined && body.deliveryCostDeduction !== null && body.deliveryCostDeduction !== "") {
+      if (
+        body.deliveryCostDeduction !== undefined &&
+        body.deliveryCostDeduction !== null &&
+        body.deliveryCostDeduction !== ""
+      ) {
         order.deliveryCostDeduction = Math.max(0, Number(body.deliveryCostDeduction) || 0);
       } else if (body.deliveryCostDeduction === null || body.deliveryCostDeduction === "") {
         order.deliveryCostDeduction = null;
       }
       if (typeof body.profitNote === "string") {
         order.profitNote = body.profitNote.trim().slice(0, 300);
+      }
+
+      // Support editing Reseller COD collection & Reseller Payout deduction
+      if (order.orderType === "reseller") {
+        if (!order.resellerDetails) order.resellerDetails = {};
+        if (body.customerCodAmount !== undefined && body.customerCodAmount !== "") {
+          order.resellerDetails.customerCodAmount = Math.max(0, Number(body.customerCodAmount) || 0);
+        }
+        if (body.resellerProfit !== undefined && body.resellerProfit !== "") {
+          order.resellerDetails.resellerProfit = Math.max(0, Number(body.resellerProfit) || 0);
+        }
+        order.resellerDetails.baseCost = order.subtotal;
+        order.resellerDetails.deliveryFee = order.deliveryCharge;
+        order.markModified("resellerDetails");
       }
 
       if (typeof body.paymentReceived === "boolean") {
