@@ -36,7 +36,8 @@ export default function DeliveredProfitSheet() {
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState(null);
 
-  // Filters
+  // Filters & View Mode
+  const [viewMode, setViewMode] = useState("ledger"); // 'ledger' (never clips) | 'sheet' (compact table)
   const [settlementFilter, setSettlementFilter] = useState("all"); // all | unreceived | received
   const [datePreset, setDatePreset] = useState("all"); // all | today | 7d | 30d | custom
   const [fromDate, setFromDate] = useState("");
@@ -132,7 +133,7 @@ export default function DeliveredProfitSheet() {
     return list;
   }, [orders, settlementFilter, datePreset, fromDate, toDate, searchQuery, sortDir]);
 
-  // Overall KPI metrics (across filtered date/search orders)
+  // Overall KPI metrics (across filtered orders)
   const kpi = useMemo(() => {
     let totalSell = 0;
     let totalCost = 0;
@@ -393,15 +394,11 @@ export default function DeliveredProfitSheet() {
     }
   };
 
-  // Export selected or filtered rows as Excel-ready CSV with UTF-8 BOM
   const handleExportCsv = () => {
     const targetList = selectedOrders.length > 0 ? selectedOrders : filteredOrders;
     if (targetList.length === 0) return;
 
-    const escapeCsv = (val) => {
-      const s = String(val ?? "").replace(/"/g, '""');
-      return `"${s}"`;
-    };
+    const escapeCsv = (val) => `"${String(val ?? "").replace(/"/g, '""')}"`;
 
     const headers = [
       "Serial",
@@ -480,15 +477,14 @@ export default function DeliveredProfitSheet() {
     URL.revokeObjectURL(url);
   };
 
-  // Live preview inside Edit Modal
   const editPreview = useMemo(() => {
     if (!editingOrder) return null;
     const cost = (editingOrder.items || []).reduce(
-      (s, it) => s + (Math.max(0, Number(it.buyPrice) || 0) * Math.max(1, Number(it.quantity) || 1)),
+      (s, it) => s + Math.max(0, Number(it.buyPrice) || 0) * Math.max(1, Number(it.quantity) || 1),
       0
     );
     const sell = (editingOrder.items || []).reduce(
-      (s, it) => s + (Math.max(0, Number(it.sellPrice) || 0) * Math.max(1, Number(it.quantity) || 1)),
+      (s, it) => s + Math.max(0, Number(it.sellPrice) || 0) * Math.max(1, Number(it.quantity) || 1),
       0
     );
     const disc = Math.max(0, Number(editingOrder.discount) || 0);
@@ -499,14 +495,25 @@ export default function DeliveredProfitSheet() {
   }, [editingOrder]);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        gap: "16px",
+        width: "100%",
+        maxWidth: "100%",
+        boxSizing: "border-box",
+        fontFamily: "var(--font-sans), 'Segoe UI', system-ui, -apple-system, sans-serif",
+        fontVariantNumeric: "tabular-nums",
+      }}
+    >
       {/* HEADER CARD */}
       <div
         style={{
           background: "linear-gradient(135deg, #fff1f2 0%, #fff9fa 60%, #ffffff 100%)",
           border: "1.5px solid #fecdd3",
           borderRadius: "18px",
-          padding: "18px 22px",
+          padding: "18px 20px",
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
@@ -514,12 +521,12 @@ export default function DeliveredProfitSheet() {
           gap: "12px",
         }}
       >
-        <div>
+        <div style={{ minWidth: 0, flex: "1 1 320px" }}>
           <h2 style={{ margin: 0, fontSize: "20px", fontWeight: "900", color: "#800F35" }}>
             📊 Delivered Orders Profit &amp; Cash Settlement Sheet
           </h2>
-          <p style={{ margin: "4px 0 0", fontSize: "13px", color: "#475569", lineHeight: 1.5 }}>
-            সিরিয়াল অনুযায়ী ডেলিভার্ড অর্ডারগুলোর কেনা দাম, বিক্রি দাম, ফ্রি ডেলিভারি মাইনাস (ডিফল্ট ঢাকা ৳{settings.deliveryInside}/বাইরে ৳{settings.deliveryOutside}), সিলেক্ট করা অর্ডারের মোট লাভ এবং টাকা রিসিভড Done ট্র্যাকার
+          <p style={{ margin: "4px 0 0", fontSize: "13px", color: "#475569", lineHeight: 1.55 }}>
+            সিরিয়াল অনুযায়ী ডেলিভার্ড অর্ডারগুলোর কেনা, বিক্রি, ফ্রি ডেলিভারি মাইনাস (ডিফল্ট ঢাকা ৳{settings.deliveryInside}/বাইরে ৳{settings.deliveryOutside}), সিলেক্টেড লাভ এবং টাকা রিসিভড Done ট্র্যাকার
           </p>
         </div>
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
@@ -531,7 +538,7 @@ export default function DeliveredProfitSheet() {
               background: "#065f46",
               color: "#ffffff",
               border: "none",
-              padding: "9px 16px",
+              padding: "9px 15px",
               borderRadius: "10px",
               fontSize: "12.5px",
               fontWeight: "800",
@@ -580,7 +587,7 @@ export default function DeliveredProfitSheet() {
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
           gap: "12px",
         }}
       >
@@ -610,18 +617,18 @@ export default function DeliveredProfitSheet() {
 
         <div style={{ background: "linear-gradient(135deg, #fffbeb 0%, #ffffff 100%)", border: "1.5px solid #fde68a", borderRadius: "14px", padding: "14px 16px" }}>
           <div style={{ fontSize: "11.5px", fontWeight: "800", color: "#92400e" }}>💳 টাকা রিসিভড বনাম বাকি</div>
-          <div style={{ display: "flex", justifyContent: "space-between", marginTop: "6px", fontSize: "12.5px", fontWeight: "800" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", marginTop: "6px", fontSize: "12px", fontWeight: "800", gap: "6px" }}>
             <span style={{ color: "#15803d" }}>✅ রিসিভড ({kpi.receivedCount}):</span>
             <span style={{ color: "#15803d" }}>{formatMoney(kpi.receivedAmount)} (লাভ {formatMoney(kpi.receivedProfit)})</span>
           </div>
-          <div style={{ display: "flex", justifyContent: "space-between", marginTop: "4px", fontSize: "12.5px", fontWeight: "800" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", marginTop: "4px", fontSize: "12px", fontWeight: "800", gap: "6px" }}>
             <span style={{ color: "#b45309" }}>⏳ বাকি ({kpi.unreceivedCount}):</span>
             <span style={{ color: "#b45309" }}>{formatMoney(kpi.unreceivedAmount)} (লাভ {formatMoney(kpi.unreceivedProfit)})</span>
           </div>
         </div>
       </div>
 
-      {/* FILTER & SEARCH TOOLBAR */}
+      {/* FILTER, VIEW MODE & SEARCH TOOLBAR */}
       <div
         style={{
           background: "#ffffff",
@@ -670,8 +677,60 @@ export default function DeliveredProfitSheet() {
             })}
           </div>
 
-          {/* Quick Select Unreceived Button */}
-          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+          {/* View Mode + Bulk Selection Helpers */}
+          <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center" }}>
+            <div style={{ display: "flex", background: "#f1f5f9", padding: "3px", borderRadius: "10px", border: "1px solid #cbd5e1" }}>
+              <button
+                type="button"
+                onClick={() => setViewMode("ledger")}
+                style={{
+                  padding: "5px 11px",
+                  borderRadius: "7px",
+                  border: "none",
+                  fontSize: "12px",
+                  fontWeight: "800",
+                  cursor: "pointer",
+                  background: viewMode === "ledger" ? "#800F35" : "transparent",
+                  color: viewMode === "ledger" ? "#ffffff" : "#475569",
+                }}
+              >
+                📋 সুন্দর সিরিয়াল ভিউ
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("sheet")}
+                style={{
+                  padding: "5px 11px",
+                  borderRadius: "7px",
+                  border: "none",
+                  fontSize: "12px",
+                  fontWeight: "800",
+                  cursor: "pointer",
+                  background: viewMode === "sheet" ? "#800F35" : "transparent",
+                  color: viewMode === "sheet" ? "#ffffff" : "#475569",
+                }}
+              >
+                📊 এক্সেল টেবিল ভিউ
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={toggleSelectAllVisible}
+              style={{
+                background: allVisibleSelected ? "#800F35" : "#f8fafc",
+                color: allVisibleSelected ? "#ffffff" : "#0f172a",
+                border: "1px solid #cbd5e1",
+                padding: "7px 11px",
+                borderRadius: "8px",
+                fontSize: "12px",
+                fontWeight: "800",
+                cursor: "pointer",
+              }}
+            >
+              {allVisibleSelected ? "☑ সব আনসিলেক্ট" : `☐ সব সিলেক্ট (${filteredOrders.length})`}
+            </button>
+
             <button
               type="button"
               onClick={selectAllUnreceived}
@@ -679,15 +738,16 @@ export default function DeliveredProfitSheet() {
                 background: "#fffbeb",
                 color: "#b45309",
                 border: "1px solid #fcd34d",
-                padding: "7px 12px",
+                padding: "7px 11px",
                 borderRadius: "8px",
                 fontSize: "12px",
                 fontWeight: "800",
                 cursor: "pointer",
               }}
             >
-              ☑ সব বকেয়া সিলেক্ট করুন
+              ⏳ শুধু বকেয়া সিলেক্ট
             </button>
+
             <button
               type="button"
               onClick={() => setSortDir((d) => (d === "desc" ? "asc" : "desc"))}
@@ -695,7 +755,7 @@ export default function DeliveredProfitSheet() {
                 background: "#f1f5f9",
                 color: "#0f172a",
                 border: "1px solid #cbd5e1",
-                padding: "7px 12px",
+                padding: "7px 11px",
                 borderRadius: "8px",
                 fontSize: "12px",
                 fontWeight: "800",
@@ -787,7 +847,7 @@ export default function DeliveredProfitSheet() {
               </div>
             </div>
 
-            <div style={{ display: "flex", gap: "18px", flexWrap: "wrap", alignItems: "center" }}>
+            <div style={{ display: "flex", gap: "16px", flexWrap: "wrap", alignItems: "center" }}>
               <div>
                 <div style={{ fontSize: "10.5px", color: "#fecdd3" }}>মোট বিক্রি</div>
                 <div style={{ fontSize: "16px", fontWeight: "900" }}>{formatMoney(selectedSummary.sell)}</div>
@@ -897,333 +957,411 @@ export default function DeliveredProfitSheet() {
         </div>
       )}
 
-      {/* MAIN DELIVERED PROFIT SHEET TABLE */}
-      <div
-        style={{
-          background: "#ffffff",
-          border: "1.5px solid #cbd5e1",
-          borderRadius: "16px",
-          overflowX: "auto",
-          boxShadow: "0 4px 16px rgba(15, 23, 42, 0.04)",
-        }}
-      >
-        <table style={{ width: "100%", minWidth: "1050px", borderCollapse: "collapse", fontSize: "12.5px" }}>
-          <thead>
-            <tr style={{ background: "#f1f5f9", color: "#0f172a", textAlign: "left" }}>
-              <th style={{ padding: "11px 10px", borderBottom: "1.5px solid #cbd5e1", width: "36px", textAlign: "center" }}>
-                <input
-                  type="checkbox"
-                  checked={allVisibleSelected}
-                  onChange={toggleSelectAllVisible}
-                  title="সবগুলো সিলেক্ট করুন"
-                  style={{ width: "16px", height: "16px", cursor: "pointer" }}
-                />
-              </th>
-              <th style={{ padding: "11px 8px", borderBottom: "1.5px solid #cbd5e1" }}>SL &amp; তারিখ</th>
-              <th style={{ padding: "11px 8px", borderBottom: "1.5px solid #cbd5e1" }}>Order ID &amp; কাস্টমার</th>
-              <th style={{ padding: "11px 8px", borderBottom: "1.5px solid #cbd5e1", minWidth: "310px" }}>
-                প্রোডাক্ট ও আলাদা হিসাব (এক অর্ডারে একাধিক পণ্য থাকলে আলাদা দেখাবে)
-              </th>
-              <th style={{ padding: "11px 8px", borderBottom: "1.5px solid #cbd5e1", textAlign: "right" }}>মোট কেনা</th>
-              <th style={{ padding: "11px 8px", borderBottom: "1.5px solid #cbd5e1", textAlign: "right" }}>মোট বিক্রি</th>
-              <th style={{ padding: "11px 8px", borderBottom: "1.5px solid #cbd5e1", textAlign: "right" }}>ফ্রি ডেলিভারি (-)</th>
-              <th style={{ padding: "11px 8px", borderBottom: "1.5px solid #cbd5e1", textAlign: "right" }}>অর্ডার লাভ</th>
-              <th style={{ padding: "11px 8px", borderBottom: "1.5px solid #cbd5e1", textAlign: "center" }}>টাকা রিসিভড?</th>
-              <th style={{ padding: "11px 8px", borderBottom: "1.5px solid #cbd5e1", textAlign: "center" }}>এডিট / PDF</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
-              <tr>
-                <td colSpan={10} style={{ padding: "36px", textAlign: "center", color: "#64748b", fontWeight: "700" }}>
-                  ⏳ ডেলিভার্ড অর্ডারের শিট লোড হচ্ছে...
-                </td>
+      {/* LIST CONTENT */}
+      {loading ? (
+        <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: "16px", padding: "40px", textAlign: "center", color: "#64748b", fontWeight: "700" }}>
+          ⏳ ডেলিভার্ড অর্ডারের শিট লোড হচ্ছে...
+        </div>
+      ) : filteredOrders.length === 0 ? (
+        <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: "16px", padding: "40px", textAlign: "center", color: "#64748b", fontWeight: "700" }}>
+          কোনো ডেলিভার্ড অর্ডার পাওয়া যায়নি।
+        </div>
+      ) : viewMode === "ledger" ? (
+        /* ✨ SERIAL LEDGER CARDS VIEW (ZERO HORIZONTAL CLIPPING, SUPER CLEAN) */
+        <div style={{ display: "flex", flexDirection: "column", gap: "12px", width: "100%" }}>
+          {filteredOrders.map((ord, idx) => {
+            const isSelected = selectedIds.includes(ord._id);
+            const isMultiProduct = ord.items.length > 1;
+            const hasZeroCost = ord.items.some((it) => it.buyPrice <= 0);
+
+            return (
+              <div
+                key={ord._id}
+                style={{
+                  background: isSelected
+                    ? "#fff5f7"
+                    : ord.paymentReceived
+                    ? "#f8fffb"
+                    : "#ffffff",
+                  border: isSelected
+                    ? "2px solid #800F35"
+                    : ord.paymentReceived
+                    ? "1.5px solid #bbf7d0"
+                    : "1.5px solid #e2e8f0",
+                  borderRadius: "16px",
+                  overflow: "hidden",
+                  boxShadow: "0 2px 10px rgba(15, 23, 42, 0.04)",
+                  width: "100%",
+                  boxSizing: "border-box",
+                }}
+              >
+                {/* Card Top Strip: Checkbox, Serial, Order ID, Customer & Action Pills */}
+                <div
+                  style={{
+                    padding: "12px 16px",
+                    background: isSelected ? "#ffe4e6" : "#f8fafc",
+                    borderBottom: "1px solid #e2e8f0",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                    gap: "10px",
+                  }}
+                >
+                  {/* Left Identity */}
+                  <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      onChange={() => toggleSelectOne(ord._id)}
+                      style={{ width: "18px", height: "18px", cursor: "pointer", accentColor: "#800F35" }}
+                    />
+                    <span
+                      style={{
+                        background: "#0f172a",
+                        color: "#ffffff",
+                        fontSize: "12px",
+                        fontWeight: "900",
+                        padding: "3px 9px",
+                        borderRadius: "8px",
+                      }}
+                    >
+                      #{idx + 1}
+                    </span>
+                    <span style={{ fontSize: "14px", fontWeight: "900", color: "#800F35" }}>
+                      {ord.orderNumber}
+                    </span>
+                    {ord.serial && (
+                      <span style={{ fontSize: "11.5px", color: "#64748b", fontWeight: "700" }}>
+                        (SR: {ord.serial})
+                      </span>
+                    )}
+                    <span style={{ fontSize: "12px", color: "#475569", fontWeight: "600" }}>
+                      • {formatDate(ord.createdAt)}
+                    </span>
+                    <span style={{ fontSize: "13px", fontWeight: "800", color: "#0f172a" }}>
+                      • {ord.customerName}
+                    </span>
+                    <span style={{ fontSize: "12px", color: "#64748b" }}>({ord.phone})</span>
+
+                    {ord.orderType === "reseller" && (
+                      <span style={{ background: "#fdf2f8", color: "#be185d", border: "1px solid #fbcfe8", fontSize: "11px", fontWeight: "800", padding: "2px 8px", borderRadius: "999px" }}>
+                        Reseller
+                      </span>
+                    )}
+                    {ord.consignmentId && (
+                      <span style={{ background: "#eff6ff", color: "#1d4ed8", border: "1px solid #bfdbfe", fontSize: "11px", fontWeight: "700", padding: "2px 8px", borderRadius: "999px" }}>
+                        🐆 {ord.consignmentId}
+                      </span>
+                    )}
+                    {isMultiProduct && (
+                      <span style={{ background: "#fef3c7", color: "#92400e", border: "1px solid #fcd34d", fontSize: "11px", fontWeight: "800", padding: "2px 8px", borderRadius: "999px" }}>
+                        📦 {ord.itemsCount}টি প্রোডাক্ট ({ord.totalQty} পিস)
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Right Actions — Always Fits Inside Row */}
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => handleToggleSinglePayment(ord, !ord.paymentReceived)}
+                      style={{
+                        background: ord.paymentReceived ? "#dcfce7" : "#fef3c7",
+                        color: ord.paymentReceived ? "#166534" : "#92400e",
+                        border: `1.5px solid ${ord.paymentReceived ? "#86efac" : "#fcd34d"}`,
+                        padding: "6px 12px",
+                        borderRadius: "999px",
+                        fontSize: "12px",
+                        fontWeight: "800",
+                        cursor: "pointer",
+                      }}
+                    >
+                      {ord.paymentReceived
+                        ? `✅ টাকা নেয়া Done${ord.paymentReceivedMethod ? ` (${ord.paymentReceivedMethod})` : ""}`
+                        : "⏳ টাকা পাইনি — Done করুন"}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(ord)}
+                      style={{
+                        background: "#2563eb",
+                        color: "#ffffff",
+                        border: "none",
+                        padding: "6px 12px",
+                        borderRadius: "8px",
+                        fontSize: "12px",
+                        fontWeight: "800",
+                        cursor: "pointer",
+                      }}
+                    >
+                      ✏️ Edit দাম
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => downloadInvoicePdf(ord.rawOrder)}
+                      style={{
+                        background: "#fff1f2",
+                        color: "#be123c",
+                        border: "1px solid #fecdd3",
+                        padding: "6px 11px",
+                        borderRadius: "8px",
+                        fontSize: "12px",
+                        fontWeight: "800",
+                        cursor: "pointer",
+                      }}
+                    >
+                      📄 PDF
+                    </button>
+                  </div>
+                </div>
+
+                {/* Card Body: Responsive Products Sub-Table + Order Totals Strip */}
+                <div style={{ padding: "12px 16px", display: "flex", flexDirection: "column", gap: "10px" }}>
+                  {/* Products Breakdown Rows */}
+                  <div style={{ width: "100%", overflowX: "auto" }}>
+                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px" }}>
+                      <thead>
+                        <tr style={{ borderBottom: "1px solid #f1f5f9", color: "#64748b", fontSize: "11.5px", textAlign: "left" }}>
+                          <th style={{ padding: "4px 6px 6px 0", fontWeight: "700" }}>প্রোডাক্টের নাম</th>
+                          <th style={{ padding: "4px 8px 6px", fontWeight: "700", textAlign: "center", width: "60px" }}>Qty</th>
+                          <th style={{ padding: "4px 8px 6px", fontWeight: "700", textAlign: "right", width: "110px" }}>কেনা দাম</th>
+                          <th style={{ padding: "4px 8px 6px", fontWeight: "700", textAlign: "right", width: "110px" }}>বিক্রি দাম</th>
+                          <th style={{ padding: "4px 0 6px 8px", fontWeight: "700", textAlign: "right", width: "110px" }}>আইটেম লাভ</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {ord.items.map((it, iIdx) => (
+                          <tr
+                            key={iIdx}
+                            style={{
+                              borderBottom: iIdx < ord.items.length - 1 ? "1px dashed #e2e8f0" : "none",
+                            }}
+                          >
+                            <td style={{ padding: "7px 6px 7px 0", fontWeight: "700", color: "#0f172a" }}>
+                              {isMultiProduct ? `${iIdx + 1}. ` : ""}
+                              {it.productName}
+                              {it.buyPrice <= 0 && (
+                                <span style={{ marginLeft: "6px", fontSize: "10.5px", color: "#dc2626", background: "#fef2f2", padding: "1px 6px", borderRadius: "4px" }}>
+                                  ⚠️ কেনা ৳0
+                                </span>
+                              )}
+                            </td>
+                            <td style={{ padding: "7px 8px", textAlign: "center", fontWeight: "800", color: "#800F35" }}>
+                              ×{it.quantity}
+                            </td>
+                            <td style={{ padding: "7px 8px", textAlign: "right", fontWeight: "700", color: it.buyPrice <= 0 ? "#dc2626" : "#334155" }}>
+                              {formatMoney(it.buyPrice)}
+                              {it.quantity > 1 && (
+                                <div style={{ fontSize: "10.5px", color: "#64748b", fontWeight: "600" }}>মোট {formatMoney(it.lineCost)}</div>
+                              )}
+                            </td>
+                            <td style={{ padding: "7px 8px", textAlign: "right", fontWeight: "800", color: "#0f172a" }}>
+                              {formatMoney(it.sellPrice)}
+                              {it.quantity > 1 && (
+                                <div style={{ fontSize: "10.5px", color: "#64748b", fontWeight: "600" }}>মোট {formatMoney(it.lineSell)}</div>
+                              )}
+                            </td>
+                            <td style={{ padding: "7px 0 7px 8px", textAlign: "right", fontWeight: "800", color: it.lineProfit >= 0 ? "#15803d" : "#dc2626" }}>
+                              {formatMoney(it.lineProfit)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Card Financial Footer Strip */}
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+                      gap: "8px",
+                      background: "#fff9fa",
+                      border: "1px solid #fecdd3",
+                      borderRadius: "12px",
+                      padding: "10px 14px",
+                      alignItems: "center",
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontSize: "11px", color: "#64748b", fontWeight: "700" }}>অর্ডার মোট কেনা</div>
+                      <div style={{ fontSize: "15px", fontWeight: "900", color: hasZeroCost ? "#dc2626" : "#0f172a" }}>
+                        {formatMoney(ord.itemsCostTotal)}
+                      </div>
+                    </div>
+
+                    <div>
+                      <div style={{ fontSize: "11px", color: "#64748b", fontWeight: "700" }}>অর্ডার বিক্রি {ord.discount > 0 ? `(ছাড় -${formatMoney(ord.discount)})` : ""}</div>
+                      <div style={{ fontSize: "15px", fontWeight: "900", color: "#0f172a" }}>
+                        {formatMoney(ord.netRevenue)}
+                      </div>
+                    </div>
+
+                    <div>
+                      <div style={{ fontSize: "11px", color: "#64748b", fontWeight: "700" }}>
+                        {ord.isFreeDelivery ? "🚚 ফ্রি ডেলিভারি মাইনাস" : `ডেলিভারি (কাস্টমার ${formatMoney(ord.deliveryCharge)})`}
+                      </div>
+                      <div style={{ fontSize: "15px", fontWeight: "900", color: ord.deliveryCostDeduction > 0 ? "#dc2626" : "#15803d" }}>
+                        {ord.deliveryCostDeduction > 0 ? `-${formatMoney(ord.deliveryCostDeduction)}` : "৳0 মাইনাস"}
+                      </div>
+                    </div>
+
+                    <div style={{ background: ord.netProfit >= 0 ? "#ecfdf5" : "#fef2f2", border: `1px solid ${ord.netProfit >= 0 ? "#86efac" : "#fecaca"}`, borderRadius: "10px", padding: "6px 12px" }}>
+                      <div style={{ fontSize: "10.5px", fontWeight: "800", color: ord.netProfit >= 0 ? "#15803d" : "#b91c1c" }}>
+                        অর্ডারের নিট লাভ
+                      </div>
+                      <div style={{ fontSize: "18px", fontWeight: "900", color: ord.netProfit >= 0 ? "#15803d" : "#dc2626" }}>
+                        {formatMoney(ord.netProfit)}
+                      </div>
+                    </div>
+                  </div>
+
+                  {(ord.profitNote || ord.paymentReceivedNote) && (
+                    <div style={{ fontSize: "11.5px", color: "#0369a1", background: "#f0f9ff", padding: "5px 10px", borderRadius: "8px", border: "1px solid #bae6fd" }}>
+                      📝 {ord.profitNote || ord.paymentReceivedNote}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        /* 📊 COMPACT EXCEL SHEET TABLE (ZERO OVERFLOW, 100% FITS SCREEN) */
+        <div
+          style={{
+            background: "#ffffff",
+            border: "1.5px solid #cbd5e1",
+            borderRadius: "16px",
+            overflowX: "auto",
+            width: "100%",
+            boxShadow: "0 4px 16px rgba(15, 23, 42, 0.04)",
+          }}
+        >
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
+            <thead>
+              <tr style={{ background: "#f1f5f9", color: "#0f172a", textAlign: "left" }}>
+                <th style={{ padding: "10px 8px", borderBottom: "1.5px solid #cbd5e1", width: "32px", textAlign: "center" }}>
+                  <input
+                    type="checkbox"
+                    checked={allVisibleSelected}
+                    onChange={toggleSelectAllVisible}
+                    style={{ width: "15px", height: "15px", cursor: "pointer" }}
+                  />
+                </th>
+                <th style={{ padding: "10px 6px", borderBottom: "1.5px solid #cbd5e1" }}>SL &amp; Order ID</th>
+                <th style={{ padding: "10px 6px", borderBottom: "1.5px solid #cbd5e1" }}>প্রোডাক্ট ও আলাদা হিসাব</th>
+                <th style={{ padding: "10px 6px", borderBottom: "1.5px solid #cbd5e1", textAlign: "right" }}>কেনা / বিক্রি / ডেলিভারি (-)</th>
+                <th style={{ padding: "10px 6px", borderBottom: "1.5px solid #cbd5e1", textAlign: "right" }}>নিট লাভ</th>
+                <th style={{ padding: "10px 6px", borderBottom: "1.5px solid #cbd5e1", textAlign: "center" }}>টাকা &amp; অ্যাকশন</th>
               </tr>
-            ) : filteredOrders.length === 0 ? (
-              <tr>
-                <td colSpan={10} style={{ padding: "36px", textAlign: "center", color: "#64748b", fontWeight: "700" }}>
-                  কোনো ডেলিভার্ড অর্ডার পাওয়া যায়নি।
-                </td>
-              </tr>
-            ) : (
-              filteredOrders.map((ord, idx) => {
+            </thead>
+            <tbody>
+              {filteredOrders.map((ord, idx) => {
                 const isSelected = selectedIds.includes(ord._id);
                 const isMultiProduct = ord.items.length > 1;
-                const hasZeroCost = ord.items.some((it) => it.buyPrice <= 0);
-
                 return (
                   <tr
                     key={ord._id}
                     style={{
-                      background: isSelected
-                        ? "#fff1f2"
-                        : ord.paymentReceived
-                        ? "#f8fffb"
-                        : idx % 2 === 0
-                        ? "#ffffff"
-                        : "#f8fafc",
+                      background: isSelected ? "#fff1f2" : ord.paymentReceived ? "#f8fffb" : idx % 2 === 0 ? "#ffffff" : "#f8fafc",
                       borderBottom: "1px solid #e2e8f0",
                       verticalAlign: "top",
                     }}
                   >
-                    {/* Checkbox */}
-                    <td style={{ padding: "12px 10px", textAlign: "center" }}>
+                    <td style={{ padding: "10px 8px", textAlign: "center" }}>
                       <input
                         type="checkbox"
                         checked={isSelected}
                         onChange={() => toggleSelectOne(ord._id)}
-                        style={{ width: "16px", height: "16px", cursor: "pointer" }}
+                        style={{ width: "15px", height: "15px", cursor: "pointer" }}
                       />
                     </td>
-
-                    {/* Serial & Date */}
-                    <td style={{ padding: "12px 8px", whiteSpace: "nowrap" }}>
-                      <div style={{ fontWeight: "900", color: "#0f172a" }}>#{idx + 1}</div>
-                      {ord.serial && (
-                        <div style={{ fontSize: "10.5px", color: "#64748b", fontWeight: "700" }}>
-                          SR: {ord.serial}
-                        </div>
-                      )}
-                      <div style={{ fontSize: "11px", color: "#475569", marginTop: "3px" }}>
-                        {formatDate(ord.createdAt)}
-                      </div>
-                    </td>
-
-                    {/* Order ID & Customer */}
-                    <td style={{ padding: "12px 8px" }}>
-                      <div style={{ fontWeight: "900", color: "#800F35", fontSize: "13px" }}>
-                        {ord.orderNumber}
-                      </div>
-                      <div style={{ fontWeight: "700", color: "#0f172a", marginTop: "2px" }}>
-                        {ord.customerName}
-                      </div>
+                    <td style={{ padding: "10px 6px" }}>
+                      <div style={{ fontWeight: "900", color: "#0f172a" }}>#{idx + 1} • {formatDate(ord.createdAt)}</div>
+                      <div style={{ fontWeight: "900", color: "#800F35", fontSize: "12.5px", marginTop: "2px" }}>{ord.orderNumber}</div>
+                      <div style={{ fontWeight: "700", color: "#334155", marginTop: "2px" }}>{ord.customerName}</div>
                       <div style={{ fontSize: "11px", color: "#64748b" }}>{ord.phone}</div>
-                      <div style={{ display: "flex", gap: "4px", flexWrap: "wrap", marginTop: "4px" }}>
-                        {ord.orderType === "reseller" && (
-                          <span style={{ background: "#fdf2f8", color: "#be185d", border: "1px solid #fbcfe8", fontSize: "10px", fontWeight: "800", padding: "1px 6px", borderRadius: "6px" }}>
-                            Reseller
-                          </span>
-                        )}
-                        {ord.consignmentId && (
-                          <span style={{ background: "#eff6ff", color: "#1d4ed8", fontSize: "10px", fontWeight: "700", padding: "1px 6px", borderRadius: "6px" }}>
-                            🐆 {ord.consignmentId}
-                          </span>
-                        )}
-                      </div>
                     </td>
-
-                    {/* Products & Individual Item Breakdown */}
-                    <td style={{ padding: "10px 8px" }}>
+                    <td style={{ padding: "10px 6px" }}>
                       {isMultiProduct && (
-                        <div
-                          style={{
-                            display: "inline-block",
-                            background: "#fef3c7",
-                            color: "#92400e",
-                            border: "1px solid #fcd34d",
-                            fontSize: "10.5px",
-                            fontWeight: "800",
-                            padding: "2px 8px",
-                            borderRadius: "6px",
-                            marginBottom: "6px",
-                          }}
-                        >
-                          📦 এক অর্ডারে {ord.itemsCount}টি প্রোডাক্ট ({ord.totalQty} পিস)
+                        <div style={{ fontSize: "10.5px", fontWeight: "800", color: "#92400e", background: "#fef3c7", display: "inline-block", padding: "1px 7px", borderRadius: "6px", marginBottom: "4px" }}>
+                          📦 এক অর্ডারে {ord.itemsCount}টি প্রোডাক্ট
                         </div>
                       )}
-
-                      <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-                        {ord.items.map((it, iIdx) => (
-                          <div
-                            key={iIdx}
-                            style={{
-                              background: isMultiProduct ? "#fff9fa" : "transparent",
-                              border: isMultiProduct ? "1px solid #fecdd3" : "none",
-                              borderRadius: "8px",
-                              padding: isMultiProduct ? "6px 8px" : "0",
-                            }}
-                          >
-                            <div style={{ fontWeight: "800", color: "#0f172a", lineHeight: 1.35 }}>
-                              {isMultiProduct ? `${iIdx + 1}. ` : ""}
-                              {it.productName}{" "}
-                              <span style={{ color: "#800F35", fontWeight: "900" }}>×{it.quantity}</span>
-                            </div>
-                            <div style={{ fontSize: "11.5px", color: "#475569", marginTop: "2px", display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                              <span>
-                                কেনা:{" "}
-                                <strong style={{ color: it.buyPrice <= 0 ? "#dc2626" : "#334155" }}>
-                                  {formatMoney(it.buyPrice)}
-                                  {it.quantity > 1 ? ` (মোট ${formatMoney(it.lineCost)})` : ""}
-                                </strong>
-                              </span>
-                              <span>•</span>
-                              <span>
-                                বিক্রি:{" "}
-                                <strong style={{ color: "#0f172a" }}>
-                                  {formatMoney(it.sellPrice)}
-                                  {it.quantity > 1 ? ` (মোট ${formatMoney(it.lineSell)})` : ""}
-                                </strong>
-                              </span>
-                              <span>•</span>
-                              <span style={{ color: it.lineProfit >= 0 ? "#15803d" : "#dc2626", fontWeight: "800" }}>
-                                আইটেম লাভ: {formatMoney(it.lineProfit)}
-                              </span>
-                            </div>
+                      {ord.items.map((it, iIdx) => (
+                        <div key={iIdx} style={{ marginBottom: iIdx < ord.items.length - 1 ? "5px" : 0 }}>
+                          <div style={{ fontWeight: "700", color: "#0f172a" }}>
+                            {isMultiProduct ? `${iIdx + 1}. ` : ""}{it.productName} ×{it.quantity}
                           </div>
-                        ))}
-                      </div>
-
-                      {hasZeroCost && (
-                        <div style={{ fontSize: "10.5px", color: "#dc2626", fontWeight: "800", marginTop: "5px" }}>
-                          ⚠️ কেনা দাম ৳০ আছে — Edit বাটনে ক্লিক করে ঠিক করুন
-                        </div>
-                      )}
-                      {ord.profitNote && (
-                        <div style={{ fontSize: "11px", color: "#0369a1", background: "#f0f9ff", padding: "3px 7px", borderRadius: "6px", marginTop: "5px" }}>
-                          📝 {ord.profitNote}
-                        </div>
-                      )}
-                    </td>
-
-                    {/* Order Total Costing */}
-                    <td style={{ padding: "12px 8px", textAlign: "right", whiteSpace: "nowrap", fontWeight: "800", color: hasZeroCost ? "#dc2626" : "#334155" }}>
-                      {formatMoney(ord.itemsCostTotal)}
-                    </td>
-
-                    {/* Order Selling + Discount */}
-                    <td style={{ padding: "12px 8px", textAlign: "right", whiteSpace: "nowrap" }}>
-                      <div style={{ fontWeight: "900", color: "#0f172a" }}>{formatMoney(ord.itemsSellTotal)}</div>
-                      {ord.discount > 0 && (
-                        <div style={{ fontSize: "11px", color: "#dc2626", fontWeight: "700" }}>
-                          ছাড়: -{formatMoney(ord.discount)}
-                        </div>
-                      )}
-                    </td>
-
-                    {/* Delivery / Free Delivery Deduction */}
-                    <td style={{ padding: "12px 8px", textAlign: "right", whiteSpace: "nowrap" }}>
-                      {ord.isFreeDelivery ? (
-                        <>
-                          <span
-                            style={{
-                              display: "inline-block",
-                              background: "#fef2f2",
-                              color: "#be123c",
-                              border: "1px solid #fecdd3",
-                              fontSize: "10px",
-                              fontWeight: "800",
-                              padding: "1px 6px",
-                              borderRadius: "6px",
-                            }}
-                          >
-                            🚚 ফ্রি ডেলিভারি
-                          </span>
-                          <div style={{ fontWeight: "900", color: "#dc2626", marginTop: "3px" }}>
-                            -{formatMoney(ord.deliveryCostDeduction)}
-                          </div>
-                        </>
-                      ) : (
-                        <>
                           <div style={{ fontSize: "11px", color: "#475569" }}>
-                            কাস্টমার: {formatMoney(ord.deliveryCharge)}
+                            কেনা {formatMoney(it.buyPrice)} • বিক্রি {formatMoney(it.sellPrice)} •{" "}
+                            <strong style={{ color: it.lineProfit >= 0 ? "#15803d" : "#dc2626" }}>লাভ {formatMoney(it.lineProfit)}</strong>
                           </div>
-                          {ord.deliveryCostDeduction > 0 ? (
-                            <div style={{ fontWeight: "800", color: "#dc2626", fontSize: "11.5px" }}>
-                              মাইনাস: -{formatMoney(ord.deliveryCostDeduction)}
-                            </div>
-                          ) : (
-                            <div style={{ fontSize: "11px", color: "#15803d", fontWeight: "700" }}>৳0 মাইনাস</div>
-                          )}
-                        </>
-                      )}
+                        </div>
+                      ))}
                     </td>
-
-                    {/* Order Net Profit */}
-                    <td style={{ padding: "12px 8px", textAlign: "right", whiteSpace: "nowrap" }}>
-                      <div
-                        style={{
-                          fontSize: "15px",
-                          fontWeight: "900",
-                          color: ord.netProfit >= 0 ? "#15803d" : "#dc2626",
-                        }}
-                      >
+                    <td style={{ padding: "10px 6px", textAlign: "right", whiteSpace: "nowrap" }}>
+                      <div>কেনা: <strong>{formatMoney(ord.itemsCostTotal)}</strong></div>
+                      <div>বিক্রি: <strong>{formatMoney(ord.netRevenue)}</strong></div>
+                      <div style={{ color: ord.deliveryCostDeduction > 0 ? "#dc2626" : "#64748b", fontSize: "11px" }}>
+                        {ord.isFreeDelivery ? `ফ্রি ডেল: -${formatMoney(ord.deliveryCostDeduction)}` : `ডেল (-): -${formatMoney(ord.deliveryCostDeduction)}`}
+                      </div>
+                    </td>
+                    <td style={{ padding: "10px 6px", textAlign: "right", whiteSpace: "nowrap" }}>
+                      <div style={{ fontSize: "15px", fontWeight: "900", color: ord.netProfit >= 0 ? "#15803d" : "#dc2626" }}>
                         {formatMoney(ord.netProfit)}
                       </div>
-                      <div style={{ fontSize: "10.5px", color: "#64748b" }}>অর্ডার নিট লাভ</div>
                     </td>
-
-                    {/* Payment Received Toggle */}
-                    <td style={{ padding: "12px 8px", textAlign: "center", whiteSpace: "nowrap" }}>
-                      <button
-                        type="button"
-                        disabled={saving}
-                        onClick={() => handleToggleSinglePayment(ord, !ord.paymentReceived)}
-                        style={{
-                          background: ord.paymentReceived ? "#dcfce7" : "#fef3c7",
-                          color: ord.paymentReceived ? "#166534" : "#92400e",
-                          border: `1.5px solid ${ord.paymentReceived ? "#86efac" : "#fcd34d"}`,
-                          padding: "6px 11px",
-                          borderRadius: "999px",
-                          fontSize: "11.5px",
-                          fontWeight: "800",
-                          cursor: "pointer",
-                        }}
-                      >
-                        {ord.paymentReceived ? "✅ টাকা নেয়া Done" : "⏳ টাকা পাইনি"}
-                      </button>
-                      {ord.paymentReceived && (
-                        <div style={{ fontSize: "10px", color: "#15803d", marginTop: "4px", fontWeight: "700" }}>
-                          {ord.paymentReceivedMethod || "Received"}
-                          {ord.paymentReceivedAt ? ` • ${formatDate(ord.paymentReceivedAt)}` : ""}
+                    <td style={{ padding: "10px 6px", textAlign: "center" }}>
+                      <div style={{ display: "flex", flexDirection: "column", gap: "5px", alignItems: "center" }}>
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => handleToggleSinglePayment(ord, !ord.paymentReceived)}
+                          style={{
+                            background: ord.paymentReceived ? "#dcfce7" : "#fef3c7",
+                            color: ord.paymentReceived ? "#166534" : "#92400e",
+                            border: `1px solid ${ord.paymentReceived ? "#86efac" : "#fcd34d"}`,
+                            padding: "4px 9px",
+                            borderRadius: "999px",
+                            fontSize: "11px",
+                            fontWeight: "800",
+                            cursor: "pointer",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {ord.paymentReceived ? "✅ টাকা Done" : "⏳ টাকা পাইনি"}
+                        </button>
+                        <div style={{ display: "flex", gap: "4px" }}>
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(ord)}
+                            style={{ background: "#2563eb", color: "#fff", border: "none", padding: "4px 8px", borderRadius: "6px", fontSize: "11px", fontWeight: "800", cursor: "pointer" }}
+                          >
+                            ✏️ Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => downloadInvoicePdf(ord.rawOrder)}
+                            style={{ background: "#fff1f2", color: "#be123c", border: "1px solid #fecdd3", padding: "4px 7px", borderRadius: "6px", fontSize: "11px", fontWeight: "800", cursor: "pointer" }}
+                          >
+                            📄 PDF
+                          </button>
                         </div>
-                      )}
-                    </td>
-
-                    {/* Actions */}
-                    <td style={{ padding: "12px 8px", textAlign: "center", whiteSpace: "nowrap" }}>
-                      <div style={{ display: "flex", gap: "5px", justifyContent: "center" }}>
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(ord)}
-                          style={{
-                            background: "#2563eb",
-                            color: "#ffffff",
-                            border: "none",
-                            padding: "6px 10px",
-                            borderRadius: "8px",
-                            fontSize: "11.5px",
-                            fontWeight: "800",
-                            cursor: "pointer",
-                          }}
-                        >
-                          ✏️ Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => downloadInvoicePdf(ord.rawOrder)}
-                          style={{
-                            background: "#fff1f2",
-                            color: "#be123c",
-                            border: "1px solid #fecdd3",
-                            padding: "6px 9px",
-                            borderRadius: "8px",
-                            fontSize: "11.5px",
-                            fontWeight: "800",
-                            cursor: "pointer",
-                          }}
-                          title="Download Invoice PDF"
-                        >
-                          📄 PDF
-                        </button>
                       </div>
                     </td>
                   </tr>
                 );
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {/* MANUAL PRICING & SETTLEMENT EDIT MODAL */}
       {editingOrder && (
