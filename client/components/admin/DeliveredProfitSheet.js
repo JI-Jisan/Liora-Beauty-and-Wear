@@ -52,6 +52,37 @@ export default function DeliveredProfitSheet() {
 
   // Inline / Modal Editor state
   const [editingOrder, setEditingOrder] = useState(null);
+  const [copiedKey, setCopiedKey] = useState("");
+
+  const handleCopyText = async (text, key) => {
+    const val = String(text || "").trim();
+    if (!val) return;
+    try {
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(val);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = val;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+      }
+      setCopiedKey(key);
+      setTimeout(() => {
+        setCopiedKey((prev) => (prev === key ? "" : prev));
+      }, 1500);
+    } catch {
+      setNotice({ type: "error", text: "❌ কপি করা যায়নি, ম্যানুয়ালি কপি করুন।" });
+    }
+  };
+
+  const selectAllReceived = () => {
+    const recIds = filteredOrders.filter((o) => o.paymentReceived).map((o) => o._id);
+    setSelectedIds(recIds);
+  };
 
   const loadData = useCallback(async () => {
     try {
@@ -749,17 +780,17 @@ export default function DeliveredProfitSheet() {
               type="button"
               onClick={toggleSelectAllVisible}
               style={{
-                background: allVisibleSelected ? "#800F35" : "#f8fafc",
-                color: allVisibleSelected ? "#ffffff" : "#0f172a",
-                border: "1px solid #cbd5e1",
-                padding: "7px 11px",
+                background: allVisibleSelected ? "#800F35" : "#ffffff",
+                color: allVisibleSelected ? "#ffffff" : "#800F35",
+                border: "1.5px solid #800F35",
+                padding: "7px 13px",
                 borderRadius: "8px",
                 fontSize: "12px",
-                fontWeight: "800",
+                fontWeight: "900",
                 cursor: "pointer",
               }}
             >
-              {allVisibleSelected ? "☑ সব আনসিলেক্ট" : `☐ সব সিলেক্ট (${filteredOrders.length})`}
+              {allVisibleSelected ? "☑ Unselect All" : `☑️ Select All (${filteredOrders.length})`}
             </button>
 
             <button
@@ -976,6 +1007,27 @@ export default function DeliveredProfitSheet() {
             </button>
             <button
               type="button"
+              onClick={() => {
+                const names = selectedOrders
+                  .flatMap((o) => (o.items || []).map((it) => it.productName))
+                  .filter(Boolean);
+                handleCopyText(Array.from(new Set(names)).join("\n"), "selected-names");
+              }}
+              style={{
+                background: copiedKey === "selected-names" ? "#059669" : "#ffffff",
+                color: copiedKey === "selected-names" ? "#ffffff" : "#800F35",
+                border: "none",
+                padding: "8px 12px",
+                borderRadius: "8px",
+                fontSize: "12px",
+                fontWeight: "800",
+                cursor: "pointer",
+              }}
+            >
+              {copiedKey === "selected-names" ? "✅ নাম কপি হয়েছে!" : "📋 সব পণ্যের নাম কপি"}
+            </button>
+            <button
+              type="button"
               onClick={() => setSelectedIds([])}
               style={{
                 background: "rgba(255,255,255,0.16)",
@@ -1006,6 +1058,79 @@ export default function DeliveredProfitSheet() {
       ) : viewMode === "ledger" ? (
         /* ✨ SERIAL LEDGER CARDS VIEW (ZERO HORIZONTAL CLIPPING, SUPER CLEAN) */
         <div style={{ display: "flex", flexDirection: "column", gap: "12px", width: "100%" }}>
+          {/* Dedicated Select All Strip above Cards */}
+          <div
+            style={{
+              background: "#f8fafc",
+              border: "1.5px solid #cbd5e1",
+              borderRadius: "12px",
+              padding: "10px 16px",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: "10px",
+            }}
+          >
+            <label
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "10px",
+                fontSize: "13px",
+                fontWeight: "900",
+                color: "#0f172a",
+                cursor: "pointer",
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={allVisibleSelected}
+                onChange={toggleSelectAllVisible}
+                style={{ width: "18px", height: "18px", cursor: "pointer", accentColor: "#800F35" }}
+              />
+              <span>
+                {allVisibleSelected
+                  ? `✅ সবগুলো সিলেক্টেড (${filteredOrders.length}টি অর্ডার) — ক্লিক করে আনসিলেক্ট করুন`
+                  : `☑️ Select All (সব ${filteredOrders.length}টি অর্ডার একসাথে সিলেক্ট করুন)`}
+              </span>
+            </label>
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                onClick={selectAllUnreceived}
+                style={{
+                  background: "#fef3c7",
+                  color: "#92400e",
+                  border: "1px solid #fcd34d",
+                  padding: "5px 10px",
+                  borderRadius: "8px",
+                  fontSize: "11.5px",
+                  fontWeight: "800",
+                  cursor: "pointer",
+                }}
+              >
+                ⏳ সব বাকি সিলেক্ট
+              </button>
+              <button
+                type="button"
+                onClick={selectAllReceived}
+                style={{
+                  background: "#dcfce7",
+                  color: "#166534",
+                  border: "1px solid #86efac",
+                  padding: "5px 10px",
+                  borderRadius: "8px",
+                  fontSize: "11.5px",
+                  fontWeight: "800",
+                  cursor: "pointer",
+                }}
+              >
+                ✅ সব Done সিলেক্ট
+              </button>
+            </div>
+          </div>
+
           {filteredOrders.map((ord, idx) => {
             const isSelected = selectedIds.includes(ord._id);
             const isMultiProduct = ord.items.length > 1;
@@ -1179,13 +1304,35 @@ export default function DeliveredProfitSheet() {
                             }}
                           >
                             <td style={{ padding: "7px 6px 7px 0", fontWeight: "700", color: "#0f172a" }}>
-                              {isMultiProduct ? `${iIdx + 1}. ` : ""}
-                              {it.productName}
-                              {it.buyPrice <= 0 && (
-                                <span style={{ marginLeft: "6px", fontSize: "10.5px", color: "#dc2626", background: "#fef2f2", padding: "1px 6px", borderRadius: "4px" }}>
-                                  ⚠️ কেনা ৳0
+                              <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                                <span>
+                                  {isMultiProduct ? `${iIdx + 1}. ` : ""}
+                                  {it.productName}
                                 </span>
-                              )}
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyText(it.productName, `l-${ord._id}-${iIdx}`)}
+                                  title="প্রোডাক্টের নাম কপি করুন"
+                                  style={{
+                                    background: copiedKey === `l-${ord._id}-${iIdx}` ? "#dcfce7" : "#f1f5f9",
+                                    color: copiedKey === `l-${ord._id}-${iIdx}` ? "#166534" : "#334155",
+                                    border: `1px solid ${copiedKey === `l-${ord._id}-${iIdx}` ? "#86efac" : "#cbd5e1"}`,
+                                    padding: "2px 7px",
+                                    borderRadius: "6px",
+                                    fontSize: "10.5px",
+                                    fontWeight: "800",
+                                    cursor: "pointer",
+                                    whiteSpace: "nowrap",
+                                  }}
+                                >
+                                  {copiedKey === `l-${ord._id}-${iIdx}` ? "✓ Copied" : "📋 Copy"}
+                                </button>
+                                {it.buyPrice <= 0 && (
+                                  <span style={{ fontSize: "10.5px", color: "#dc2626", background: "#fef2f2", padding: "1px 6px", borderRadius: "4px" }}>
+                                    ⚠️ কেনা ৳0
+                                  </span>
+                                )}
+                              </div>
                             </td>
                             <td style={{ padding: "7px 8px", textAlign: "center", fontWeight: "800", color: "#800F35" }}>
                               ×{it.quantity}
@@ -1380,8 +1527,25 @@ export default function DeliveredProfitSheet() {
                       )}
                       {ord.items.map((it, iIdx) => (
                         <div key={iIdx} style={{ marginBottom: iIdx < ord.items.length - 1 ? "5px" : 0 }}>
-                          <div style={{ fontWeight: "700", color: "#0f172a" }}>
-                            {isMultiProduct ? `${iIdx + 1}. ` : ""}{it.productName} ×{it.quantity}
+                          <div style={{ fontWeight: "700", color: "#0f172a", display: "flex", alignItems: "center", gap: "5px", flexWrap: "wrap" }}>
+                            <span>{isMultiProduct ? `${iIdx + 1}. ` : ""}{it.productName} ×{it.quantity}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleCopyText(it.productName, `s-${ord._id}-${iIdx}`)}
+                              title="প্রোডাক্টের নাম কপি করুন"
+                              style={{
+                                background: copiedKey === `s-${ord._id}-${iIdx}` ? "#dcfce7" : "#f1f5f9",
+                                color: copiedKey === `s-${ord._id}-${iIdx}` ? "#166534" : "#334155",
+                                border: `1px solid ${copiedKey === `s-${ord._id}-${iIdx}` ? "#86efac" : "#cbd5e1"}`,
+                                padding: "1px 6px",
+                                borderRadius: "5px",
+                                fontSize: "10px",
+                                fontWeight: "800",
+                                cursor: "pointer",
+                              }}
+                            >
+                              {copiedKey === `s-${ord._id}-${iIdx}` ? "✓ Copied" : "📋 Copy"}
+                            </button>
                           </div>
                           <div style={{ fontSize: "11px", color: "#475569" }}>
                             কেনা {formatMoney(it.buyPrice)} • বিক্রি {formatMoney(it.sellPrice)} •{" "}
@@ -1521,9 +1685,27 @@ export default function DeliveredProfitSheet() {
                   }}
                 >
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "8px" }}>
-                    <strong style={{ fontSize: "13.5px", color: "#0f172a" }}>
-                      {idx + 1}. {it.productName}
-                    </strong>
+                    <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                      <strong style={{ fontSize: "13.5px", color: "#0f172a" }}>
+                        {idx + 1}. {it.productName}
+                      </strong>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyText(it.productName, `m-${idx}`)}
+                        style={{
+                          background: copiedKey === `m-${idx}` ? "#dcfce7" : "#f1f5f9",
+                          color: copiedKey === `m-${idx}` ? "#166534" : "#334155",
+                          border: `1px solid ${copiedKey === `m-${idx}` ? "#86efac" : "#cbd5e1"}`,
+                          padding: "2px 8px",
+                          borderRadius: "6px",
+                          fontSize: "11px",
+                          fontWeight: "800",
+                          cursor: "pointer",
+                        }}
+                      >
+                        {copiedKey === `m-${idx}` ? "✓ Copied" : "📋 Copy"}
+                      </button>
+                    </div>
                     {it.suggestedCost > 0 && Number(it.buyPrice) !== it.suggestedCost && (
                       <button
                         type="button"
