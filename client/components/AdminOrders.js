@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, useRef } from "react";
+import Link from "next/link";
 import { API_BASE_URL, getAuthHeaders } from "@/lib/api";
 import { downloadInvoicePdf } from "@/lib/invoicePdf";
 import QRCode from "qrcode";
@@ -1040,6 +1041,26 @@ export default function AdminOrders({ onOrderUpdated }) {
               🐆 পাঠাও বুকিং বাকি ({pathaoPendingCount})
             </button>
           )}
+          <Link
+            href="/admin/delivered-profit"
+            style={{
+              flexShrink: 0,
+              whiteSpace: "nowrap",
+              padding: "6px 14px",
+              borderRadius: "20px",
+              fontSize: "12px",
+              fontWeight: "800",
+              background: "#ecfdf5",
+              color: "#065f46",
+              border: "1px solid #86efac",
+              textDecoration: "none",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "4px",
+            }}
+          >
+            📊 Delivered Profit Sheet
+          </Link>
           {flaggedCount > 0 && (
             <button
               type="button"

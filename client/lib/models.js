@@ -281,6 +281,12 @@ const OrderSchema = new mongoose.Schema(
     subtotal: { type: Number, required: true, min: 0 },
     totalCost: { type: Number, default: 0 },                  // সব item এর কেনা দাম
     total: { type: Number, required: true, min: 0 },
+    deliveryCostDeduction: { type: Number, default: null },   // ফ্রি ডেলিভারি বা কুরিয়ার খরচ মাইনাস (ম্যানুয়াল এডিটেবল)
+    profitNote: { type: String, default: "" },                // ম্যানুয়াল প্রাইস/প্রফিট এডিট নোট
+    paymentReceived: { type: Boolean, default: false, index: true }, // ডেলিভার্ড অর্ডারের টাকা হাতে পাওয়া গেছে কি না
+    paymentReceivedAt: { type: Date, default: null },
+    paymentReceivedMethod: { type: String, default: "" },     // Pathao Payout / bKash / Nagad / Cash
+    paymentReceivedNote: { type: String, default: "" },
     shippedBy: { type: String, default: "" },                 // কে পাঠাচ্ছে
     stockDeducted: { type: Boolean, default: false },         // double deduction ঠেকাতে
     status: {

@@ -18,6 +18,7 @@ import { useAuth } from "@/components/AuthProvider";
 import BannerManager from "@/components/admin/BannerManager";
 import AboutTeamManager from "@/components/admin/AboutTeamManager";
 import CampusCouponManager from "@/components/admin/CampusCouponManager";
+import DeliveredProfitSheet from "@/components/admin/DeliveredProfitSheet";
 
 // Helper to get selected category ID and all its descendant category IDs
 function getCategoryAndDescendantIds(selectedCatId, allCategories = []) {
@@ -1071,6 +1072,23 @@ export default function AdminPage() {
             📈 Profit & Reports
           </li>
           <li
+            className={activeTab === "delivered-profit" ? "active-tab" : ""}
+            onClick={() => {
+              setActiveTab("delivered-profit");
+              setIsSidebarOpen(false);
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            style={{
+              background: activeTab === "delivered-profit" ? undefined : "linear-gradient(135deg, #ecfdf5, #d1fae5)",
+              color: activeTab === "delivered-profit" ? "#ffffff" : "#065f46",
+              fontWeight: "800",
+              borderRadius: "8px",
+              margin: "4px 0",
+            }}
+          >
+            📊 Delivered Profit & Cash Sheet
+          </li>
+          <li
             className={activeTab === "stock" ? "active-tab" : ""}
             onClick={() => {
               setActiveTab("stock");
@@ -1214,6 +1232,16 @@ export default function AdminPage() {
                 >
                   <div style={{ fontSize: "28px", marginBottom: "8px" }}>📦</div>
                   <h3 style={{ margin: "0", fontSize: "14px", color: "#c2410c", fontWeight: "800", textAlign: "center" }}>Recent Orders</h3>
+                </div>
+
+                {/* Delivered Profit & Cash Settlement Sheet Box */}
+                <div 
+                  onClick={() => { setActiveTab("delivered-profit"); window.scrollTo(0,0); }}
+                  style={{ background: "linear-gradient(135deg, #fff1f2 0%, #ecfdf5 100%)", padding: "18px 10px", borderRadius: "16px", border: "1.5px solid #fecdd3", cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", boxShadow: "0 2px 10px rgba(128,15,53,0.12)" }}
+                >
+                  <div style={{ fontSize: "28px", marginBottom: "8px" }}>📊</div>
+                  <h3 style={{ margin: "0", fontSize: "14px", color: "#800F35", fontWeight: "900", textAlign: "center" }}>Delivered Profit Sheet</h3>
+                  <span style={{ fontSize: "11px", color: "#065f46", textAlign: "center", marginTop: "2px", fontWeight: "700" }}>টাকা রিসিভড & লাভ হিসাব</span>
                 </div>
 
                 {/* Facebook Auto Promoter Box (High Priority) */}
@@ -2277,8 +2305,33 @@ export default function AdminPage() {
           {/* Orders Tab */}
           {activeTab === "orders" && (
             <div id="orders-section" className="jt-admin-panel jt-admin-panel-wide">
-              <h3>Recent Orders</h3>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px", marginBottom: "10px" }}>
+                <h3 style={{ margin: 0 }}>Recent Orders</h3>
+                <button
+                  type="button"
+                  onClick={() => { setActiveTab("delivered-profit"); window.scrollTo(0, 0); }}
+                  style={{
+                    background: "linear-gradient(135deg, #800F35, #be123c)",
+                    color: "#ffffff",
+                    border: "none",
+                    padding: "8px 16px",
+                    borderRadius: "10px",
+                    fontSize: "12.5px",
+                    fontWeight: "800",
+                    cursor: "pointer",
+                  }}
+                >
+                  📊 Delivered Profit &amp; Cash Sheet খুলুন →
+                </button>
+              </div>
               <AdminOrders onOrderUpdated={loadReports} />
+            </div>
+          )}
+
+          {/* Delivered Orders Profit & Cash Settlement Tab */}
+          {activeTab === "delivered-profit" && (
+            <div className="jt-admin-panel jt-admin-panel-wide admin-card">
+              <DeliveredProfitSheet />
             </div>
           )}
 
