@@ -132,6 +132,27 @@ export default function CheckoutPage() {
     );
   }, [role, profile, cartItems]);
 
+  const isWholesale = useMemo(() => {
+    if (profile?.status === "suspended" || profile?.isSuspended) return false;
+    return (
+      role === "wholesale" ||
+      profile?.role === "wholesale" ||
+      cartItems.some((item) => item.orderType === "wholesale")
+    );
+  }, [role, profile, cartItems]);
+
+  const isTeamLeaderOrReseller = useMemo(() => {
+    if (profile?.status === "suspended" || profile?.isSuspended) return false;
+    return (
+      isReseller ||
+      role === "team_leader" ||
+      profile?.role === "team_leader" ||
+      cartItems.some((item) => item.orderType === "reseller")
+    );
+  }, [isReseller, role, profile, cartItems]);
+
+  const isRetailEligibleForFreeDelivery = !isTeamLeaderOrReseller && !isWholesale;
+
   const [resellerStoreName, setResellerStoreName] = useState("");
   const [resellerStorePhone, setResellerStorePhone] = useState("");
   const [customerCodAmount, setCustomerCodAmount] = useState("");
@@ -299,7 +320,7 @@ export default function CheckoutPage() {
   const currentThreshold = isInsideDhaka
     ? Number(rates.freeDeliveryThresholdDhaka || 1999)
     : Number(rates.freeDeliveryThresholdOutside || 2999);
-  const freeApplied = !isUrgent && subtotal >= currentThreshold;
+  const freeApplied = isRetailEligibleForFreeDelivery && !isUrgent && subtotal >= currentThreshold;
 
   const defaultDeliveryCharge = freeApplied ? 0 : baseCharge;
 
@@ -1047,7 +1068,7 @@ export default function CheckoutPage() {
                             প্রডাক্ট সেল রেট + কুরিয়ার (৳{customerItemsSubtotal + deliveryCharge})
                           </button>
                         )}
-                        {customerItemsSubtotal > 0 && (
+                        {customerItemsSubtotal >= subtotal + deliveryCharge && (
                           <button
                             type="button"
                             onClick={() => {
@@ -1065,7 +1086,7 @@ export default function CheckoutPage() {
                               fontWeight: "700"
                             }}
                           >
-                            ফ্রি ডেলিভারি অফার (৳{customerItemsSubtotal})
+                            নিজ খরচে ফ্রি ডেলিভারি (৳{customerItemsSubtotal})
                           </button>
                         )}
                         <button
@@ -1261,14 +1282,19 @@ export default function CheckoutPage() {
                     </>
                   )}
 
-                  {currentThreshold > 0 && !freeApplied && !isUrgent && !isAdminUser && !isReseller && (
+                  {currentThreshold > 0 && !freeApplied && !isUrgent && !isAdminUser && isRetailEligibleForFreeDelivery && (
                     <p style={{ fontSize: "13px", color: "#047857", background: "#f0fdf4", padding: "8px 12px", borderRadius: "8px", border: "1px solid #bbf7d0", margin: "8px 0" }}>
                       🚚 আর মাত্র <strong>৳{currentThreshold - subtotal}</strong> টাকার পণ্য কিনলেই {isInsideDhaka ? "ঢাকায়" : "সারাদেশে"} <strong>ফ্রি ডেলিভারি</strong>!
                     </p>
                   )}
-                  {freeApplied && !isUrgent && !isAdminUser && (
+                  {freeApplied && !isUrgent && !isAdminUser && isRetailEligibleForFreeDelivery && (
                     <p style={{ fontSize: "13px", color: "#15803d", background: "#dcfce7", padding: "8px 12px", borderRadius: "8px", border: "1px solid #86efac", margin: "8px 0" }}>
                       🎉 অভিনন্দন! আপনি {isInsideDhaka ? "ঢাকায়" : "সারাদেশে"} <strong>ফ্রি ডেলিভারি</strong> পাচ্ছেন! (চার্জ ৳০)
+                    </p>
+                  )}
+                  {!isRetailEligibleForFreeDelivery && !isAdminUser && (
+                    <p style={{ fontSize: "12.5px", color: "#9a3412", background: "#fff7ed", padding: "8px 12px", borderRadius: "8px", border: "1px solid #fed7aa", margin: "8px 0" }}>
+                      🚚 {isWholesale ? "হোলসেল" : "রিসেলার"} অর্ডারে ফ্রি ডেলিভারি প্রযোজ্য নয় — নির্ধারিত ডেলিভারি চার্জ প্রযোজ্য (ফ্রি ডেলিভারি শুধু রিটেইল কাস্টমারদের জন্য)।
                     </p>
                   )}
 

@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { useAuth } from "@/components/AuthProvider";
 
 export default function CartDrawer({
   cartItems = [],
@@ -13,6 +14,15 @@ export default function CartDrawer({
   onRemove,
 }) {
   const router = useRouter();
+  const { role, profile } = useAuth();
+  const isResellerOrWholesaleCart =
+    role === "reseller" ||
+    role === "team_leader" ||
+    role === "wholesale" ||
+    profile?.role === "reseller" ||
+    profile?.role === "team_leader" ||
+    profile?.role === "wholesale" ||
+    cartItems.some((i) => i.orderType === "reseller" || i.orderType === "wholesale");
 
   // Android Hardware Back Button Handling
   useEffect(() => {
@@ -88,7 +98,7 @@ export default function CartDrawer({
           </button>
         </div>
 
-        {cartItems.length > 0 && (
+        {cartItems.length > 0 && !isResellerOrWholesaleCart && (
           <div
             style={{
               padding: "10px 14px",
@@ -124,6 +134,21 @@ export default function CartDrawer({
               <span>ঢাকা: ৳১৯৯৯ (ফ্রি)</span>
               <span>ঢাকার বাইরে: ৳২৯৯৯ (ফ্রি)</span>
             </div>
+          </div>
+        )}
+        {cartItems.length > 0 && isResellerOrWholesaleCart && (
+          <div
+            style={{
+              padding: "9px 14px",
+              background: "#fff7ed",
+              borderBottom: "1px solid #fed7aa",
+              flexShrink: 0,
+              fontSize: 11.5,
+              fontWeight: 700,
+              color: "#9a3412",
+            }}
+          >
+            🚚 রিসেলার ও হোলসেল অর্ডারে ফ্রি ডেলিভারি প্রযোজ্য নয় (শুধু রিটেইল কাস্টমারদের জন্য)।
           </div>
         )}
 

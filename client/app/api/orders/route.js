@@ -401,17 +401,28 @@ export async function POST(req) {
     const deliveryType = String(body.deliveryType || "standard").trim().toLowerCase();
     const isUrgent = isDhaka && deliveryType === "urgent";
 
-    // ---- ডেলিভারি চার্জ নির্ধারণ (অ্যাডমিন কাস্টম ডেলিভারি ফি সাপোর্টসহ) ----
+    // ---- ডেলিভারি চার্জ নির্ধারণ (ফ্রি ডেলিভারি শুধুমাত্র রিটেইল কাস্টমারদের জন্য; রিসেলার/হোলসেলে প্রযোজ্য নয়) ----
     const settings = settingsDoc || {};
     const baseCharge = isUrgent ? 250 : (isDhaka ? (Number(settings.deliveryInside) || 70) : (Number(settings.deliveryOutside) || 130));
     const thresholdDhaka = Number(settings.freeDeliveryThresholdDhaka ?? 1999);
     const thresholdOutside = Number(settings.freeDeliveryThresholdOutside ?? 2999);
     const threshold = isDhaka ? thresholdDhaka : thresholdOutside;
-    const defaultDeliveryCharge = (!isUrgent && subtotal >= threshold) ? 0 : baseCharge;
+    const isRetailCustomerOrder = orderType === "retail";
+    const defaultDeliveryCharge =
+      isRetailCustomerOrder && !isUrgent && subtotal >= threshold ? 0 : baseCharge;
+
+    // For reseller/wholesale portals (which may pass 80/130/150), ensure at least baseCharge so free delivery (0) cannot apply unless Admin explicitly overrides
+    const b2bSubmittedDelivery =
+      !isRetailCustomerOrder &&
+      body.deliveryCharge !== undefined &&
+      body.deliveryCharge !== null &&
+      !isNaN(Number(body.deliveryCharge))
+        ? Math.max(baseCharge, Number(body.deliveryCharge))
+        : null;
 
     const deliveryCharge = (admin && body.deliveryCharge !== undefined && body.deliveryCharge !== null && !isNaN(Number(body.deliveryCharge)))
       ? Math.max(0, Number(body.deliveryCharge))
-      : defaultDeliveryCharge;
+      : (b2bSubmittedDelivery ?? defaultDeliveryCharge);
 
     const discount = (admin && body.discount !== undefined && !isNaN(Number(body.discount)))
       ? Math.max(0, Number(body.discount))
