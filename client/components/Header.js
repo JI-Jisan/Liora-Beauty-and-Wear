@@ -382,7 +382,7 @@ export default function Header({
                 <span className="jt-announcement-divider">•</span>
                 <span>✨ নকল নয়, শুধু আসলের উৎসব! অথেনটিক স্কিনকেয়ারে আকর্ষণীয় ছাড়</span>
                 <span className="jt-announcement-divider">•</span>
-                <span>🚚 ফ্রি ডেলিভারি: ঢাকায় ৳১৯৯৯ | সারাদেশে ৳২৯৯৯</span>
+                <span>🚚 ফ্রি ডেলিভারি (শুধু রিটেইল): ঢাকায় ৳১৯৯৯ | সারাদেশে ৳২৯৯৯</span>
                 <span className="jt-announcement-divider">•</span>
                 <span>💵 সারা বাংলাদেশে ক্যাশ অন ডেলিভারি (COD)</span>
                 <span className="jt-announcement-divider">•</span>

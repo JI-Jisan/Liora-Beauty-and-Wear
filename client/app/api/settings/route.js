@@ -11,7 +11,7 @@ const DEFAULT_SETTINGS = {
     "Shop 100% authentic cosmetics, luxury perfumes, skincare, and fashion wear in one place.",
   heroImage: "",
   offerText:
-    "💖 LIORA আসল উৎসব লাইভ   🚚 ফ্রি ডেলিভারি: ঢাকায় ৳১৯৯৯ | সারাদেশে ৳২৯৯৯   ✨ ১০০% অথেনটিক স্কিনকেয়ার   🛡️ ক্যাশ অন ডেলিভারি",
+    "💖 LIORA আসল উৎসব লাইভ   🚚 ফ্রি ডেলিভারি (শুধু রিটেইল): ঢাকায় ৳১৯৯৯ | সারাদেশে ৳২৯৯৯   ✨ ১০০% অথেনটিক স্কিনকেয়ার   🛡️ ক্যাশ অন ডেলিভারি",
   deliveryInside: 70,
   deliveryOutside: 130,
   freeDeliveryThreshold: 1999,

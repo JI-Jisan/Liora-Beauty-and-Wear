@@ -243,7 +243,7 @@ export default function CheckoutPage() {
           freeDeliveryThresholdOutside: Number(d.freeDeliveryThresholdOutside ?? 2999),
         });
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   const unitPrice = (item) => {
@@ -406,7 +406,7 @@ export default function CheckoutPage() {
       let firebaseToken = null;
       try {
         firebaseToken = await getIdToken();
-      } catch (_) {}
+      } catch (_) { }
       const token = adminToken || firebaseToken;
 
       const res = await fetch(`${API_BASE_URL}/api/orders`, {
@@ -433,13 +433,13 @@ export default function CheckoutPage() {
           firebaseUid: user?.uid || null,
           couponCode: activeCoupon?.code || undefined,
           campusName: activeCoupon?.campus || undefined,
-          orderType: (role === "wholesale" || cartItems.some((i) => i.orderType === "wholesale"))
+          orderType: isWholesale
             ? "wholesale"
-            : isReseller
-            ? "reseller"
-            : "retail",
-          isWholesale: role === "wholesale" || cartItems.some((i) => i.orderType === "wholesale"),
-          isReseller,
+            : isTeamLeaderOrReseller
+              ? "reseller"
+              : "retail",
+          isWholesale,
+          isReseller: isTeamLeaderOrReseller,
           customerCodAmount: isReseller ? Number(customerCodAmount) : undefined,
           storeName: isReseller ? (resellerStoreName.trim() || profile?.resellerStoreName || "Official Reseller") : undefined,
           storePhone: isReseller ? (resellerStorePhone.trim() || profile?.resellerStorePhone || profile?.phone || "") : undefined,
@@ -454,10 +454,10 @@ export default function CheckoutPage() {
               isAdminUser && customPrices[item._id] !== undefined && customPrices[item._id] !== ""
                 ? Number(customPrices[item._id])
                 : (item.orderType === "wholesale" || role === "wholesale")
-                ? Number(item.price ?? item.wholesalePrice ?? getItemPrice(item))
-                : (item.orderType === "reseller" || role === "reseller" || isReseller)
-                ? Number(item.price ?? item.resellerPrice ?? getItemPrice(item))
-                : undefined,
+                  ? Number(item.price ?? item.wholesalePrice ?? getItemPrice(item))
+                  : (item.orderType === "reseller" || role === "reseller" || isReseller)
+                    ? Number(item.price ?? item.resellerPrice ?? getItemPrice(item))
+                    : undefined,
           })),
         }),
       });
@@ -548,8 +548,8 @@ export default function CheckoutPage() {
                   {isAdminUser
                     ? "অ্যাডমিন প্যানেল থেকে অর্ডার কাটছেন। নিচে পণ্যের দাম, ডিসকাউন্ট ও কমিশন পরিবর্তন করতে পারেন।"
                     : isReseller
-                    ? "রিসেলার ড্রপশিপ অর্ডার: আপনি পণ্যের পাইকারি রেট পাচ্ছেন। নিচে কাস্টমারের কাছে কত টাকায় বিক্রি করেছেন তা বসান।"
-                    : "Review your selected products before placing the order."}
+                      ? "রিসেলার ড্রপশিপ অর্ডার: আপনি পণ্যের পাইকারি রেট পাচ্ছেন। নিচে কাস্টমারের কাছে কত টাকায় বিক্রি করেছেন তা বসান।"
+                      : "Review your selected products before placing the order."}
                 </p>
 
                 {/* Admin Mode Informational Banner */}
@@ -1332,11 +1332,11 @@ export default function CheckoutPage() {
                 style={
                   orpitaHighlight
                     ? {
-                        border: "2.5px solid #e11d48",
-                        boxShadow: "0 0 0 6px rgba(225, 29, 72, 0.14), 0 14px 32px rgba(190, 18, 60, 0.16)",
-                        borderRadius: "16px",
-                        transition: "all 0.35s ease",
-                      }
+                      border: "2.5px solid #e11d48",
+                      boxShadow: "0 0 0 6px rgba(225, 29, 72, 0.14), 0 14px 32px rgba(190, 18, 60, 0.16)",
+                      borderRadius: "16px",
+                      transition: "all 0.35s ease",
+                    }
                     : undefined
                 }
               >
@@ -1699,15 +1699,15 @@ export default function CheckoutPage() {
                     ></textarea>
                   </div>
 
-                  {error && <div style={{background:'#fdecec', color:'#c0392b', padding:12, borderRadius:8, marginBottom: "12px", fontSize: "14px"}}>{error}</div>}
-                  {success && <div style={{background:'#eafaf1', color:'#1e8449', padding:12, borderRadius:8, marginBottom: "12px", fontSize: "14px"}}>{success}</div>}
+                  {error && <div style={{ background: '#fdecec', color: '#c0392b', padding: 12, borderRadius: 8, marginBottom: "12px", fontSize: "14px" }}>{error}</div>}
+                  {success && <div style={{ background: '#eafaf1', color: '#1e8449', padding: 12, borderRadius: 8, marginBottom: "12px", fontSize: "14px" }}>{success}</div>}
 
                   <button type="submit" className="jt-place-order-btn" disabled={submitting || (formData.phone && !isPhoneValid)}>
                     {submitting
                       ? "অর্ডার হচ্ছে, অপেক্ষা করুন..."
                       : isReseller
-                      ? `কাস্টমারের ড্রপশিপ অর্ডার প্লেস করুন (কুরিয়ার কালেকশন ৳${codAmountNum || total} | লাভ +৳${resellerNetProfit})`
-                      : `Place Cash on Delivery Order (${total} Tk)`}
+                        ? `কাস্টমারের ড্রপশিপ অর্ডার প্লেস করুন (কুরিয়ার কালেকশন ৳${codAmountNum || total} | লাভ +৳${resellerNetProfit})`
+                        : `Place Cash on Delivery Order (${total} Tk)`}
                   </button>
                 </form>
               </div>

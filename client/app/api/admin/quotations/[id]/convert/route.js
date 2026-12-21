@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/db";
-import { WholesaleQuotation, Order, Product, Category, nextOrderIdentity } from "@/lib/models";
+import { WholesaleQuotation, Order, Product, Category, SiteSettings, nextOrderIdentity } from "@/lib/models";
 import { requireAdmin } from "@/lib/adminGuard";
 import { allocateFIFO, releaseAllocations, syncProductStock } from "@/lib/inventory";
 import crypto from "crypto";
@@ -100,21 +100,28 @@ export async function POST(req, { params }) {
     // Generate Order Number
     const { orderNumber, serial } = await nextOrderIdentity();
     const accessToken = crypto.randomBytes(16).toString("hex");
+    const settingsDoc = await SiteSettings.findOne().select("deliveryInside deliveryOutside").lean();
+    const addrLower = String(quotation.clientInfo?.clientAddress || "").toLowerCase();
+    const isDhakaClient = !addrLower || addrLower.includes("dhaka") || addrLower.includes("ঢাকা");
+    const wsDeliveryCharge = isDhakaClient
+      ? (Number(settingsDoc?.deliveryInside) || 70)
+      : (Number(settingsDoc?.deliveryOutside) || 130);
 
     const newOrder = await Order.create({
       orderNumber,
       serial,
       accessToken,
+      orderType: "wholesale",
       customerName: quotation.clientInfo.clientName,
       phone: quotation.clientInfo.clientPhone || "01800000000",
       address: quotation.clientInfo.clientAddress || "Wholesale Partner",
-      district: "Dhaka",
+      district: isDhakaClient ? "Dhaka" : "Outside Dhaka",
       thana: "Wholesale",
       items: orderItems,
       subtotal: quotation.totalWholesaleSum,
-      deliveryCharge: 0,
-      discount: quotation.totalSavings,
-      total: quotation.totalWholesaleSum,
+      deliveryCharge: wsDeliveryCharge,
+      discount: 0,
+      total: (quotation.totalWholesaleSum || 0) + wsDeliveryCharge,
       paidAmount: 0,
       paymentStatus: "Unpaid",
       paymentMethod: "Wholesale B2B / Cash",

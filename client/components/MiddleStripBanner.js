@@ -69,7 +69,7 @@ export default function MiddleStripBanner() {
                 fontWeight: "700",
               }}
             >
-              🚚 ফ্রি ডেলিভারি: ঢাকায় ৳১৯৯৯ | সারাদেশে ৳২৯৯৯
+              🚚 ফ্রি ডেলিভারি (শুধু রিটেইল): ঢাকায় ৳১৯৯৯ | সারাদেশে ৳২৯৯৯
             </span>
           </div>
 

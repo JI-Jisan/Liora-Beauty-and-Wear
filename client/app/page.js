@@ -42,7 +42,7 @@ export default function HomePage() {
     heroText:
       "Shop 100% authentic cosmetics, luxury perfumes, skincare, and fashion wear in one place.",
     offerText:
-      "💖 LIORA আসল উৎসব লাইভ   🚚 ফ্রি ডেলিভারি: ঢাকায় ৳১৯৯৯ | সারাদেশে ৳২৯৯৯   ✨ ১০০% অথেনটিক স্কিনকেয়ার   🛡️ সারা বাংলাদেশে ক্যাশ অন ডেলিভারি",
+      "💖 LIORA আসল উৎসব লাইভ   🚚 ফ্রি ডেলিভারি (শুধু রিটেইল): ঢাকায় ৳১৯৯৯ | সারাদেশে ৳২৯৯৯   ✨ ১০০% অথেনটিক স্কিনকেয়ার   🛡️ সারা বাংলাদেশে ক্যাশ অন ডেলিভারি",
     promoSlides: [],
 
     flashTitle: "Limited Time Special Offer",
