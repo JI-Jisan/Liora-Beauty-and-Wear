@@ -1292,11 +1292,6 @@ export default function CheckoutPage() {
                       🎉 অভিনন্দন! আপনি {isInsideDhaka ? "ঢাকায়" : "সারাদেশে"} <strong>ফ্রি ডেলিভারি</strong> পাচ্ছেন! (চার্জ ৳০)
                     </p>
                   )}
-                  {!isRetailEligibleForFreeDelivery && !isAdminUser && (
-                    <p style={{ fontSize: "12.5px", color: "#9a3412", background: "#fff7ed", padding: "8px 12px", borderRadius: "8px", border: "1px solid #fed7aa", margin: "8px 0" }}>
-                      🚚 {isWholesale ? "হোলসেল" : "রিসেলার"} অর্ডারে ফ্রি ডেলিভারি প্রযোজ্য নয় — নির্ধারিত ডেলিভারি চার্জ প্রযোজ্য (ফ্রি ডেলিভারি শুধু রিটেইল কাস্টমারদের জন্য)।
-                    </p>
-                  )}
 
                   {/* Real-time Net Profit Estimation for Admin */}
                   {isAdminUser && (

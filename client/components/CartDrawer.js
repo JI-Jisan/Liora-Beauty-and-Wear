@@ -112,8 +112,8 @@ export default function CartDrawer({
                 {subtotal >= 2999
                   ? "🎉 অভিনন্দন! সারাদেশে ফ্রি ডেলিভারি আনলক!"
                   : subtotal >= 1999
-                  ? `🎉 ঢাকায় ফ্রি ডেলিভারি আনলক! (সারাদেশে আর ৳${2999 - subtotal})`
-                  : `🚚 ঢাকায় ফ্রি ডেলিভারির জন্য আর ৳${1999 - subtotal} যোগ করুন!`}
+                    ? `🎉 ঢাকায় ফ্রি ডেলিভারি আনলক! (সারাদেশে আর ৳${2999 - subtotal})`
+                    : `🚚 ঢাকায় ফ্রি ডেলিভারির জন্য আর ৳${1999 - subtotal} যোগ করুন!`}
               </span>
               <span style={{ fontSize: 10.5, fontWeight: 700, color: "#64748b" }}>
                 {subtotal >= 2999 ? "100%" : `${Math.min(100, Math.round((subtotal / 2999) * 100))}%`}
@@ -134,21 +134,6 @@ export default function CartDrawer({
               <span>ঢাকা: ৳১৯৯৯ (ফ্রি)</span>
               <span>ঢাকার বাইরে: ৳২৯৯৯ (ফ্রি)</span>
             </div>
-          </div>
-        )}
-        {cartItems.length > 0 && isResellerOrWholesaleCart && (
-          <div
-            style={{
-              padding: "9px 14px",
-              background: "#fff7ed",
-              borderBottom: "1px solid #fed7aa",
-              flexShrink: 0,
-              fontSize: 11.5,
-              fontWeight: 700,
-              color: "#9a3412",
-            }}
-          >
-            🚚 রিসেলার ও হোলসেল অর্ডারে ফ্রি ডেলিভারি প্রযোজ্য নয় (শুধু রিটেইল কাস্টমারদের জন্য)।
           </div>
         )}
 
