@@ -564,7 +564,6 @@ export default function WholesalePage() {
             {filteredProducts.map((p) => {
               const moq = p.wholesaleMinQty || 3;
               const regularMrp = Number(p.originalPrice || p.offerPrice || 0);
-              const retailOffer = Number(p.offerPrice || p.originalPrice || 0);
               const wholesaleRate = getWholesalePrice(p);
               const savingsPerPiece = Math.max(0, regularMrp - wholesaleRate);
               const marginPct = regularMrp > 0 ? Math.round((savingsPerPiece / regularMrp) * 100) : 0;
@@ -621,11 +620,6 @@ export default function WholesalePage() {
                               <span className="jt-ws-mrp-text">
                                 রেগুলার MRP: <strong>৳{regularMrp}</strong>
                               </span>
-                              {retailOffer < regularMrp && (
-                                <span className="jt-ws-retail-offer">
-                                  (অফার: ৳{retailOffer})
-                                </span>
-                              )}
                             </div>
 
                             <div className="jt-ws-moq-info">
@@ -639,11 +633,6 @@ export default function WholesalePage() {
                               <span style={{ fontSize: 15, fontWeight: 800, color: "#0f172a" }}>
                                 ৳{regularMrp}
                               </span>
-                              {retailOffer < regularMrp && (
-                                <span style={{ fontSize: 11, color: "#059669", fontWeight: 700 }}>
-                                  (অফার ৳{retailOffer})
-                                </span>
-                              )}
                             </div>
                             <div style={{ fontSize: 10, color: "#e11d48", fontWeight: 700, marginTop: 3 }}>
                               🔒 পাইকারি রেট আনলক করতে অনুমোদন প্রয়োজন
