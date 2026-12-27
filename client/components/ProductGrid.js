@@ -603,9 +603,6 @@ function ProductGridContent({
                         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", minHeight: 18, marginBottom: 8, fontSize: 11.5, flexWrap: "wrap", gap: 4 }}>
                           <span style={{ color: "#64748b" }}>
                             MRP: <span style={{ textDecoration: "line-through" }}>{regularMrp} Tk</span>
-                            {product.offerPrice && Number(product.offerPrice) < regularMrp && (
-                              <span style={{ marginLeft: 4, color: "#64748b" }}>(অফার ৳{product.offerPrice})</span>
-                            )}
                           </span>
                           {profitPerPc > 0 && (
                             <span style={{ color: "#16a34a", fontWeight: 800 }}>
@@ -618,8 +615,7 @@ function ProductGridContent({
                   })() : isReseller ? (() => {
                     const resellerRate = product.resellerPrice > 0 ? product.resellerPrice : Math.round(product.offerPrice * 0.92);
                     const mrp = Number(product.originalPrice || product.offerPrice || 0);
-                    const retailOffer = Number(product.offerPrice || mrp || 0);
-                    const resellerProfit = Math.max(0, retailOffer - resellerRate);
+                    const resellerProfit = Math.max(0, mrp - resellerRate);
                     return (
                       <div>
                         <div style={{ display: "flex", alignItems: "baseline", gap: 6, flexWrap: "wrap", margin: "0 0 2px" }}>
@@ -648,8 +644,7 @@ function ProductGridContent({
 
                         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 4, minHeight: 18, marginBottom: 8, fontSize: 11 }}>
                           <span style={{ color: "#64748b" }}>
-                            {mrp > retailOffer && <span style={{ textDecoration: "line-through", marginRight: 4, color: "#94a3b8" }}>MRP ৳{mrp}</span>}
-                            <span>খুচরা: ৳{retailOffer}</span>
+                            MRP: <strong style={{ color: "#334155" }}>৳{mrp}</strong>
                           </span>
                           {resellerProfit > 0 && (
                             <span style={{ color: "#16a34a", fontWeight: 800, background: "#dcfce7", padding: "1px 6px", borderRadius: 4 }}>

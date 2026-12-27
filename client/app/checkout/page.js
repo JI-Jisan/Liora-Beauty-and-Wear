@@ -172,8 +172,8 @@ export default function CheckoutPage() {
 
   const suggestedRetailTotal = useMemo(() => {
     return cartItems.reduce((sum, item) => {
-      const retailPrice = Number(item.offerPrice ?? item.originalPrice ?? item.price ?? 0);
-      return sum + retailPrice * (item.quantity || 1);
+      const mrpPrice = Number(item.originalPrice ?? item.offerPrice ?? item.price ?? 0);
+      return sum + mrpPrice * (item.quantity || 1);
     }, 0);
   }, [cartItems]);
 
@@ -294,9 +294,9 @@ export default function CheckoutPage() {
     if (resellerItemPrices[item._id] !== undefined && resellerItemPrices[item._id] !== "") {
       return Math.max(0, Number(resellerItemPrices[item._id]) || 0);
     }
-    const regular = Number(item.offerPrice ?? item.originalPrice ?? item.price ?? 0);
+    const mrpOrRegular = Number(item.originalPrice ?? item.offerPrice ?? item.price ?? 0);
     const buyPrice = unitPrice(item);
-    return regular > 0 ? regular : buyPrice;
+    return mrpOrRegular > 0 ? mrpOrRegular : buyPrice;
   };
 
   const handleResellerItemPriceChange = (id, val) => {
@@ -683,9 +683,9 @@ export default function CheckoutPage() {
                                 <span style={{ background: "#ffffff", color: "#475569", fontWeight: "700", padding: "2px 8px", borderRadius: "5px", border: "1px solid #cbd5e1" }}>
                                   কেনা রেট: ৳{itemRegularPrice}
                                 </span>
-                                {Number(item.offerPrice ?? item.originalPrice ?? 0) > 0 && (
+                                {Number(item.originalPrice ?? item.offerPrice ?? 0) > 0 && (
                                   <span style={{ background: "#eff6ff", color: "#1d4ed8", fontWeight: "700", padding: "2px 8px", borderRadius: "5px", border: "1px solid #bfdbfe" }}>
-                                    খুচরা রেট: ৳{Number(item.offerPrice ?? item.originalPrice)}
+                                    মার্কেট MRP: ৳{Number(item.originalPrice ?? item.offerPrice)}
                                   </span>
                                 )}
                               </div>

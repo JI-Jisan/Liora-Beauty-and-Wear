@@ -214,7 +214,6 @@ export default function ProductDetailsPage() {
   }, [product]);
 
   const regularMrp = Number(product?.originalPrice || product?.offerPrice || 0);
-  const retailOffer = Number(product?.offerPrice || product?.originalPrice || 0);
   const wsPrice = getWholesalePrice(product);
   const profitPerPc = Math.max(0, regularMrp - wsPrice);
   const minMoq = Math.max(1, product?.wholesaleMinQty || 3);
@@ -223,7 +222,7 @@ export default function ProductDetailsPage() {
   const resellerBuyRate = Number(product?.resellerPrice) > 0
     ? Number(product.resellerPrice)
     : Math.round(Number(product?.offerPrice || 100) * (isStar ? 0.90 : 0.92));
-  const resellerProfit = Math.max(0, Number(product?.offerPrice || 0) - resellerBuyRate);
+  const resellerProfit = Math.max(0, regularMrp - resellerBuyRate);
 
   const handleAddToCart = () => {
     if (!product) return;
@@ -605,11 +604,6 @@ export default function ProductDetailsPage() {
                       রেগুলার MRP: ৳{regularMrp}
                     </span>
                   )}
-                  {retailOffer > wsPrice && (
-                    <span style={{ fontSize: "13px", color: "#64748b" }}>
-                      (অনলাইন অফার: ৳{retailOffer})
-                    </span>
-                  )}
                 </div>
 
                 <div style={{ marginTop: "8px", display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
@@ -774,13 +768,8 @@ export default function ProductDetailsPage() {
                   </div>
                   <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
                     <span style={{ fontSize: "13.5px", fontWeight: "800", color: "#0f172a" }}>
-                      আমাদের খুচরা রেট: ৳{product.offerPrice} Tk
+                      মার্কেট MRP: ৳{regularMrp} Tk
                     </span>
-                    {product.originalPrice && product.originalPrice > product.offerPrice && (
-                      <span style={{ fontSize: "12px", color: "#94a3b8" }}>
-                        মার্কেট MRP: <span style={{ textDecoration: "line-through" }}>৳{product.originalPrice} Tk</span>
-                      </span>
-                    )}
                   </div>
                 </div>
               </div>
