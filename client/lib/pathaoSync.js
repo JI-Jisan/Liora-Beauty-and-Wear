@@ -1,12 +1,22 @@
 import { Product, Customer, ResellerLedger } from "@/lib/models";
+import { applyCourierFeeToOrder } from "@/lib/courierFeeHelper";
 
 /**
  * Shared handler that updates an Order based on Pathao status/event,
+ * syncs actual Pathao delivery + COD fees, adjusts reseller profit if > base 70/130,
  * settles reseller wallet profit on delivery, and restores stock on return/cancel.
  */
 export async function applyPathaoOrderStatusUpdate(
   order,
-  { consignmentId = "", rawStatus = "", rawEvent = "" } = {}
+  {
+    consignmentId = "",
+    rawStatus = "",
+    rawEvent = "",
+    deliveryFee = null,
+    codFee = null,
+    totalFee = null,
+    itemWeight = null,
+  } = {}
 ) {
   if (!order) return order;
 
@@ -26,6 +36,20 @@ export async function applyPathaoOrderStatusUpdate(
     order.courierDetails.courierStatus = statusNorm || eventNorm;
   }
   order.courierDetails.lastSyncedAt = new Date();
+
+  if (
+    (deliveryFee !== null && Number(deliveryFee) > 0) ||
+    (codFee !== null && Number(codFee) > 0) ||
+    (totalFee !== null && Number(totalFee) > 0)
+  ) {
+    await applyCourierFeeToOrder(order, {
+      pathaoDeliveryFee: deliveryFee !== null ? Number(deliveryFee) : undefined,
+      pathaoCodFee: codFee !== null ? Number(codFee) : undefined,
+      pathaoTotalCharge: totalFee !== null ? Number(totalFee) : undefined,
+      chargedWeightKg: itemWeight !== null ? Number(itemWeight) : undefined,
+      syncWalletIfSettled: Boolean(order.resellerDetails?.settledToWallet),
+    });
+  }
 
   const isDelivered =
     ((statusNorm.includes("delivered") &&

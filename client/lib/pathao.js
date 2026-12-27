@@ -472,17 +472,70 @@ export async function getPathaoOrderInfo(consignmentId) {
     `/aladdin/api/v1/orders/${encodeURIComponent(String(consignmentId).trim())}/info`
   );
   if (ok && data?.data) {
+    const d = data.data;
+    const deliveryFee = Number(d.delivery_fee ?? d.price ?? d.shipping_fee ?? 0) || 0;
+    const codFee = Number(d.cod_fee ?? d.cash_on_delivery_fee ?? 0) || 0;
+    const totalFee = Number(d.total_fee ?? 0) || (deliveryFee > 0 ? Number((deliveryFee + codFee).toFixed(2)) : 0);
     return {
       success: true,
-      consignmentId: data.data.consignment_id || consignmentId,
-      orderStatus: data.data.order_status || data.data.order_status_slug || "",
-      orderStatusSlug: data.data.order_status_slug || "",
-      updatedAt: data.data.updated_at || null,
-      raw: data.data,
+      consignmentId: d.consignment_id || consignmentId,
+      orderStatus: d.order_status || d.order_status_slug || "",
+      orderStatusSlug: d.order_status_slug || "",
+      deliveryFee,
+      codFee,
+      totalFee,
+      itemWeight: Number(d.item_weight || 0) || null,
+      collectedAmount: Number(d.collected_amount || 0) || 0,
+      updatedAt: d.updated_at || null,
+      raw: d,
     };
   }
   return {
     success: false,
     message: data?.message || "Pathao অর্ডার তথ্য পাওয়া যায়নি",
   };
+}
+
+/**
+ * 4) PRICE PLAN CALCULATOR -> POST /aladdin/api/v1/merchant/price-plan
+ */
+export async function getPathaoPricePlan({
+  district,
+  thana,
+  address,
+  cityId = null,
+  zoneId = null,
+  itemWeight = 0.5,
+  deliveryType = 48,
+} = {}) {
+  try {
+    const creds = await getPathaoCredentials();
+    const loc = await resolvePathaoLocation(district, thana, address, cityId, zoneId);
+    if (!loc.cityId || !loc.zoneId) return null;
+
+    const { ok, data } = await pathaoFetch("/aladdin/api/v1/merchant/price-plan", {
+      method: "POST",
+      body: JSON.stringify({
+        store_id: Number(creds.storeId),
+        item_type: 2,
+        delivery_type: Number(deliveryType || 48),
+        item_weight: Number(itemWeight || 0.5),
+        recipient_city: Number(loc.cityId),
+        recipient_zone: Number(loc.zoneId),
+      }),
+    });
+
+    if (ok && data?.data) {
+      return {
+        price: Number(data.data.price ?? data.data.final_price ?? 0) || 0,
+        codEnabled: Boolean(data.data.cod_enabled ?? true),
+        codPercentage: Number(data.data.cod_percentage ?? 0.01) * (Number(data.data.cod_percentage) > 1 ? 1 : 100) || 1,
+        cityId: loc.cityId,
+        zoneId: loc.zoneId,
+      };
+    }
+  } catch {
+    // Price plan estimate is best-effort
+  }
+  return null;
 }

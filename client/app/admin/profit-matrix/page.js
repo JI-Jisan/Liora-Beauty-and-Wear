@@ -33,7 +33,9 @@ export default function AdminProfitMatrixPage() {
   // Row inline edit state (draft edits keyed by productId)
   const [draftEdits, setDraftEdits] = useState({});
   const [savingRowId, setSavingRowId] = useState(null);
+  const [savingAll, setSavingAll] = useState(false);
   const [savedRowSuccess, setSavedRowSuccess] = useState({});
+  const [batchMessage, setBatchMessage] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
 
   // Table container scroll state & ref for sticky header & back-to-top
@@ -205,6 +207,92 @@ export default function AdminProfitMatrixPage() {
     } finally {
       setSavingRowId(null);
     }
+  };
+
+  // Save ALL edited product rows in one batch request
+  const handleSaveAll = async () => {
+    const entries = Object.entries(draftEdits).filter(
+      ([, draft]) => draft && Object.keys(draft).length > 0
+    );
+    if (entries.length === 0) return;
+
+    setSavingAll(true);
+    setErrorMsg("");
+    setBatchMessage("");
+    try {
+      const items = entries.map(([productId, draft]) => {
+        const cleanDraft = {};
+        for (const [k, v] of Object.entries(draft)) {
+          if (v !== "" && v !== undefined && !Number.isNaN(Number(v))) {
+            cleanDraft[k] = Number(v);
+          }
+        }
+        return { productId, ...cleanDraft };
+      }).filter((it) => Object.keys(it).length > 1);
+
+      if (items.length === 0) {
+        setSavingAll(false);
+        return;
+      }
+
+      const res = await fetch(`${API_BASE_URL}/api/admin/profit-matrix`, {
+        method: "PATCH",
+        headers: {
+          ...getAuthHeaders(),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ items }),
+      });
+
+      const json = await res.json();
+      if (!json.success) {
+        throw new Error(json.error || "Batch update failed.");
+      }
+
+      const updatedMap = new Map((json.products || []).map((up) => [String(up._id), up]));
+      setProducts((prev) =>
+        prev.map((p) => {
+          const patch = updatedMap.get(String(p._id));
+          if (!patch) return p;
+          const updated = { ...p, ...patch };
+          return recalculateMetrics(updated, activeMode);
+        })
+      );
+
+      const savedIds = items.map((i) => i.productId);
+      setDraftEdits((prev) => {
+        const next = { ...prev };
+        for (const id of savedIds) delete next[id];
+        return next;
+      });
+
+      setSavedRowSuccess((prev) => {
+        const next = { ...prev };
+        for (const id of savedIds) next[id] = true;
+        return next;
+      });
+      setTimeout(() => {
+        setSavedRowSuccess((prev) => {
+          const next = { ...prev };
+          for (const id of savedIds) delete next[id];
+          return next;
+        });
+      }, 2600);
+
+      setBatchMessage(json.message || `✅ ${savedIds.length}টি প্রোডাক্ট একসাথে সেভ হয়েছে!`);
+      setTimeout(() => setBatchMessage(""), 4500);
+    } catch (err) {
+      console.error("Save all error:", err);
+      alert("সবগুলো সেভ করতে সমস্যা হয়েছে: " + err.message);
+    } finally {
+      setSavingAll(false);
+    }
+  };
+
+  const handleDiscardAllDrafts = () => {
+    if (Object.keys(draftEdits).length === 0) return;
+    setDraftEdits({});
+    setBatchMessage("");
   };
 
   // Dynamic live metric recalculation for row
@@ -700,8 +788,53 @@ export default function AdminProfitMatrixPage() {
                 📌 হেডার লকড (Sticky)
               </span>
               {Object.keys(draftEdits).length > 0 && (
-                <span style={{ color: "#f59e0b", fontWeight: "800", background: "rgba(245, 158, 11, 0.15)", padding: "3px 10px", borderRadius: "12px", fontSize: "12px" }}>
-                  ✏️ {Object.keys(draftEdits).length}টি প্রোডাক্টে এডিট করা হয়েছে (সেভ করতে 💾 চাপুন বা Enter দিন)
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                  <span style={{ color: "#f59e0b", fontWeight: "800", background: "rgba(245, 158, 11, 0.15)", padding: "4px 10px", borderRadius: "12px", fontSize: "12px" }}>
+                    ✏️ {Object.keys(draftEdits).length}টি এডিট করা হয়েছে
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleSaveAll}
+                    disabled={savingAll}
+                    style={{
+                      background: "linear-gradient(135deg, #10b981, #059669)",
+                      color: "#ffffff",
+                      border: "none",
+                      padding: "6px 14px",
+                      borderRadius: "8px",
+                      fontWeight: "900",
+                      fontSize: "12.5px",
+                      cursor: savingAll ? "not-allowed" : "pointer",
+                      boxShadow: "0 4px 14px rgba(16, 185, 129, 0.45)",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "5px",
+                    }}
+                  >
+                    {savingAll ? "⏳ সেভ হচ্ছে..." : `💾 Save All Changed (${Object.keys(draftEdits).length}টি)`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDiscardAllDrafts}
+                    disabled={savingAll}
+                    style={{
+                      background: "#334155",
+                      color: "#e2e8f0",
+                      border: "1px solid #475569",
+                      padding: "6px 10px",
+                      borderRadius: "8px",
+                      fontWeight: "700",
+                      fontSize: "12px",
+                      cursor: savingAll ? "not-allowed" : "pointer",
+                    }}
+                  >
+                    ↩️ বাতিল
+                  </button>
+                </div>
+              )}
+              {batchMessage && (
+                <span style={{ color: "#34d399", fontWeight: "800", background: "rgba(16, 185, 129, 0.15)", border: "1px solid rgba(16, 185, 129, 0.35)", padding: "4px 12px", borderRadius: "10px", fontSize: "12px" }}>
+                  {batchMessage}
                 </span>
               )}
             </div>
@@ -1220,33 +1353,66 @@ export default function AdminProfitMatrixPage() {
               </tbody>
             </table>
 
-            {/* Floating Back to Top Button inside Scroll Container */}
-            {isScrolledDown && (
-              <button
-                onClick={scrollToTableTop}
+            {/* Floating Save All & Back to Top inside Scroll Container */}
+            {(isScrolledDown || Object.keys(draftEdits).length > 0) && (
+              <div
                 style={{
                   position: "sticky",
                   bottom: "20px",
                   float: "right",
                   marginRight: "24px",
                   zIndex: 30,
-                  background: "linear-gradient(135deg, #38bdf8, #2563eb)",
-                  color: "#ffffff",
-                  border: "none",
-                  borderRadius: "22px",
-                  padding: "10px 18px",
-                  fontSize: "12.5px",
-                  fontWeight: "800",
-                  cursor: "pointer",
-                  boxShadow: "0 8px 24px rgba(37, 99, 235, 0.45)",
                   display: "flex",
                   alignItems: "center",
-                  gap: "6px",
-                  transition: "transform 0.15s ease",
+                  gap: "10px",
                 }}
               >
-                <span>⬆️</span> শীর্ষে যান (Top)
-              </button>
+                {Object.keys(draftEdits).length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleSaveAll}
+                    disabled={savingAll}
+                    style={{
+                      background: "linear-gradient(135deg, #10b981, #059669)",
+                      color: "#ffffff",
+                      border: "1px solid #34d399",
+                      borderRadius: "22px",
+                      padding: "10px 18px",
+                      fontSize: "13px",
+                      fontWeight: "900",
+                      cursor: savingAll ? "not-allowed" : "pointer",
+                      boxShadow: "0 8px 24px rgba(16, 185, 129, 0.5)",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "6px",
+                    }}
+                  >
+                    {savingAll ? "⏳ সেভ হচ্ছে..." : `💾 Save All (${Object.keys(draftEdits).length}টি)`}
+                  </button>
+                )}
+                {isScrolledDown && (
+                  <button
+                    onClick={scrollToTableTop}
+                    style={{
+                      background: "linear-gradient(135deg, #38bdf8, #2563eb)",
+                      color: "#ffffff",
+                      border: "none",
+                      borderRadius: "22px",
+                      padding: "10px 18px",
+                      fontSize: "12.5px",
+                      fontWeight: "800",
+                      cursor: "pointer",
+                      boxShadow: "0 8px 24px rgba(37, 99, 235, 0.45)",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "6px",
+                      transition: "transform 0.15s ease",
+                    }}
+                  >
+                    <span>⬆️</span> শীর্ষে যান (Top)
+                  </button>
+                )}
+              </div>
             )}
           </div>
 

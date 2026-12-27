@@ -26,10 +26,18 @@ function getEffectiveOrderPayoutStatus(ord) {
 
 function formatOrderSummary(ord) {
   const rd = ord.resellerDetails || {};
+  const cd = ord.courierDetails || {};
   const cod = Number(rd.customerCodAmount || ord.total || 0);
   const baseCost = Number(rd.baseCost ?? ord.subtotal ?? 0);
   const deliveryFee = Number(rd.deliveryFee ?? ord.deliveryCharge ?? 0);
+  const pathaoDeliveryFee = Number(rd.pathaoDeliveryFee || cd.pathaoDeliveryFee || 0);
+  const pathaoCodFee = Number(rd.pathaoCodFee || cd.pathaoCodFee || 0);
+  const pathaoTotalCharge = Number(cd.pathaoTotalCharge || (pathaoDeliveryFee + pathaoCodFee) || 0);
+  const extraCourierFee = Number(rd.extraCourierFee || cd.extraCourierDeduction || 0);
   const profit = Number(rd.resellerProfit || 0);
+  const grossProfit = rd.grossProfit !== null && rd.grossProfit !== undefined
+    ? Number(rd.grossProfit)
+    : profit + extraCourierFee;
   const effectiveStatus = getEffectiveOrderPayoutStatus(ord);
 
   return {
@@ -42,8 +50,9 @@ function formatOrderSummary(ord) {
     customerName: ord.customerName || "",
     phone: ord.phone || "",
     district: ord.district || "",
-    consignmentId: ord.courierDetails?.consignmentId || ord.courierDetails?.trackingCode || "",
-    courierStatus: ord.courierDetails?.courierStatus || "",
+    consignmentId: cd.consignmentId || cd.trackingCode || "",
+    courierStatus: cd.courierStatus || "",
+    chargedWeightKg: Number(cd.chargedWeightKg || 0.5),
     items: (ord.items || []).map((it) => ({
       productName: it.productName,
       quantity: it.quantity,
@@ -55,6 +64,11 @@ function formatOrderSummary(ord) {
     customerCodAmount: cod,
     baseCost,
     deliveryFee,
+    pathaoDeliveryFee,
+    pathaoCodFee,
+    pathaoTotalCharge,
+    extraCourierFee,
+    grossProfit,
     resellerProfit: profit,
     settledToWallet: Boolean(rd.settledToWallet),
     payoutStatus: effectiveStatus,

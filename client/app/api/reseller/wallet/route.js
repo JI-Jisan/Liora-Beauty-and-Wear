@@ -83,6 +83,15 @@ export async function GET(req) {
         }
       }
 
+      const cd = ord.courierDetails || {};
+      const pathaoDeliveryFee = Number(rd.pathaoDeliveryFee || cd.pathaoDeliveryFee || 0);
+      const pathaoCodFee = Number(rd.pathaoCodFee || cd.pathaoCodFee || 0);
+      const pathaoTotalCharge = Number(cd.pathaoTotalCharge || (pathaoDeliveryFee + pathaoCodFee) || 0);
+      const extraCourierFee = Number(rd.extraCourierFee || cd.extraCourierDeduction || 0);
+      const grossProfit = rd.grossProfit !== null && rd.grossProfit !== undefined
+        ? Number(rd.grossProfit)
+        : p + extraCourierFee;
+
       const formatted = {
         ...ord,
         resellerDetails: {
@@ -90,6 +99,11 @@ export async function GET(req) {
           customerCodAmount: Number(rd.customerCodAmount || ord.total || 0),
           baseCost: Number(rd.baseCost ?? ord.subtotal ?? 0),
           deliveryFee: Number(rd.deliveryFee ?? ord.deliveryCharge ?? 0),
+          pathaoDeliveryFee,
+          pathaoCodFee,
+          pathaoTotalCharge,
+          extraCourierFee,
+          grossProfit,
           resellerProfit: p,
           payoutStatus,
           payoutReceiptNumber: rd.payoutReceiptNumber || "",

@@ -245,6 +245,74 @@ export default function AdminOrders({ onOrderUpdated }) {
 
   const [syncingAllPathao, setSyncingAllPathao] = useState(false);
 
+  // Pathao Weight & Fee Edit Modal State
+  const [feeModalOrder, setFeeModalOrder] = useState(null);
+  const [feeForm, setFeeForm] = useState({
+    chargedWeightKg: "0.5",
+    pathaoDeliveryFee: "",
+    pathaoCodFee: "",
+  });
+  const [savingFee, setSavingFee] = useState(false);
+
+  const handleOpenFeeModal = (order) => {
+    const cd = order.courierDetails || {};
+    const rd = order.resellerDetails || {};
+    const codAmt = Number(order.orderType === "reseller" ? (rd.customerCodAmount || order.total) : order.total || 0);
+    const baseDel = Number(order.orderType === "reseller" ? (rd.deliveryFee ?? order.deliveryCharge ?? 0) : (order.deliveryCharge || 0));
+    const defaultDel = Number(cd.pathaoDeliveryFee || rd.pathaoDeliveryFee || baseDel || 0);
+    const existingCodFee = cd.pathaoCodFee ?? rd.pathaoCodFee;
+    const defaultCodFee = existingCodFee !== undefined && existingCodFee !== null && existingCodFee > 0
+      ? Number(existingCodFee)
+      : Math.round(codAmt * 0.01);
+
+    setFeeModalOrder(order);
+    setFeeForm({
+      chargedWeightKg: String(cd.chargedWeightKg ?? 0.5),
+      pathaoDeliveryFee: String(defaultDel),
+      pathaoCodFee: String(defaultCodFee),
+    });
+  };
+
+  const handleSaveCourierFee = async (e) => {
+    e.preventDefault();
+    if (!feeModalOrder) return;
+    try {
+      setSavingFee(true);
+      const delFee = Math.max(0, Number(feeForm.pathaoDeliveryFee || 0));
+      const codFee = Math.max(0, Number(feeForm.pathaoCodFee || 0));
+      const res = await fetch("/api/admin/courier/pathao/fee", {
+        method: "PATCH",
+        headers: {
+          ...getAuthHeaders(),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          orderId: feeModalOrder._id,
+          chargedWeightKg: Math.max(0.1, Number(feeForm.chargedWeightKg || 0.5)),
+          pathaoDeliveryFee: delFee,
+          pathaoCodFee: codFee,
+          pathaoTotalCharge: Math.round(delFee + codFee),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.message || "কুরিয়ার চার্জ আপডেট ব্যর্থ হয়েছে");
+      }
+      if (data.order) {
+        setOrders((prev) => prev.map((o) => (o._id === data.order._id ? data.order : o)));
+      } else {
+        fetchOrders(true);
+      }
+      if (typeof onOrderUpdated === "function") onOrderUpdated();
+      setMessage(data.message || "✅ Pathao চার্জ ও প্রফিট হিসাব আপডেট হয়েছে!");
+      setFeeModalOrder(null);
+    } catch (err) {
+      alert(`❌ ${err.message || "আপডেট করা যায়নি"}`);
+    } finally {
+      setSavingFee(false);
+    }
+  };
+
   const handleSyncAllPathaoOrders = async () => {
     try {
       setSyncingAllPathao(true);
@@ -1503,8 +1571,32 @@ export default function AdminOrders({ onOrderUpdated }) {
                           <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", color: "#334155", fontSize: "12px" }}>
                             <span>কুরিয়ার কালেকশন (COD): <strong style={{ color: "#0f172a" }}>৳{order.resellerDetails?.customerCodAmount || order.total}</strong></span>
                             <span>রিসেলার কেনা রেট: <strong>৳{order.resellerDetails?.baseCost || order.subtotal}</strong></span>
-                            <span>ডেলিভারি ফি: <strong>৳{order.resellerDetails?.deliveryFee || order.deliveryCharge}</strong></span>
-                            <span>রিসেলার লাভ: <strong style={{ color: "#16a34a" }}>৳{order.resellerDetails?.resellerProfit || 0}</strong></span>
+                            <span>বেস ডেলিভারি: <strong>৳{order.resellerDetails?.deliveryFee ?? order.deliveryCharge}</strong></span>
+                            {((order.courierDetails?.pathaoTotalCharge || 0) > 0 || (order.resellerDetails?.pathaoDeliveryFee || 0) > 0) && (
+                              <span>
+                                Pathao চার্জ:{" "}
+                                <strong>
+                                  ৳{order.courierDetails?.pathaoDeliveryFee ?? order.resellerDetails?.pathaoDeliveryFee ?? 0} + ৳{order.courierDetails?.pathaoCodFee ?? order.resellerDetails?.pathaoCodFee ?? 0} (COD 1%)
+                                  {order.courierDetails?.chargedWeightKg ? ` • ${order.courierDetails.chargedWeightKg}kg` : ""}
+                                </strong>
+                              </span>
+                            )}
+                            {(order.resellerDetails?.extraCourierFee || 0) > 0 && (
+                              <span style={{ color: "#dc2626", background: "#fef2f2", padding: "1px 6px", borderRadius: "4px", border: "1px solid #fecaca", fontWeight: "800" }}>
+                                বাড়তি কাটা: -৳{order.resellerDetails.extraCourierFee}
+                              </span>
+                            )}
+                            <span>
+                              রিসেলার লাভ:{" "}
+                              <strong style={{ color: "#16a34a" }}>
+                                ৳{order.resellerDetails?.resellerProfit || 0}
+                              </strong>
+                              {(order.resellerDetails?.extraCourierFee || 0) > 0 && (
+                                <span style={{ color: "#64748b", fontSize: "11px" }}>
+                                  {" "}(মূল: ৳{order.resellerDetails?.grossProfit || ((order.resellerDetails?.resellerProfit || 0) + (order.resellerDetails?.extraCourierFee || 0))})
+                                </span>
+                              )}
+                            </span>
                           </div>
 
                           {(order.resellerDetails?.storeName || order.resellerDetails?.storePhone || order.resellerDetails?.resellerName) && (
@@ -1705,6 +1797,25 @@ export default function AdminOrders({ onOrderUpdated }) {
                       {sendingPathaoId === order._id ? "বুকিং হচ্ছে..." : "🐆 Pathao-তে পাঠান"}
                     </button>
                   )}
+
+                  {/* 🐆 Courier Fee / Weight Edit Button */}
+                  <button
+                    type="button"
+                    onClick={() => handleOpenFeeModal(order)}
+                    style={{
+                      background: "#fff1f2",
+                      color: "#be123c",
+                      border: "1px solid #fecdd3",
+                      padding: "7px 11px",
+                      borderRadius: "6px",
+                      fontWeight: "800",
+                      fontSize: "12px",
+                      cursor: "pointer",
+                    }}
+                    title="Pathao ওজন, ডেলিভারি চার্জ ও 1% COD ফি এডিট করুন"
+                  >
+                    ⚖️ কুরিয়ার চার্জ
+                  </button>
 
                   {/* ✏️ Edit Order / Invoice Button */}
                   <button
@@ -2524,6 +2635,141 @@ export default function AdminOrders({ onOrderUpdated }) {
                   }}
                 >
                   {sendingPathaoId === pathaoModalOrder._id ? "বুকিং হচ্ছে..." : "🚀 নিশ্চিত করুন ও Pathao-তে পাঠান"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ⚖️ Pathao Courier Weight & Fee Adjustment Modal */}
+      {feeModalOrder && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(15, 23, 42, 0.72)",
+            backdropFilter: "blur(4px)",
+            zIndex: 9999,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "16px",
+          }}
+          onClick={() => setFeeModalOrder(null)}
+        >
+          <div
+            style={{
+              background: "#ffffff",
+              borderRadius: "16px",
+              maxWidth: "460px",
+              width: "100%",
+              padding: "22px",
+              boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.35)",
+              border: "2px solid #fda4af",
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid #f1f5f9", paddingBottom: "12px", marginBottom: "14px" }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: "17px", fontWeight: "900", color: "#0f172a" }}>
+                  ⚖️ Pathao চার্জ ও ওজন এডিট
+                </h3>
+                <p style={{ margin: "2px 0 0", fontSize: "12px", color: "#64748b" }}>
+                  অর্ডার #{feeModalOrder.orderNumber} ({feeModalOrder.orderType === "reseller" ? "রিসেলার" : "রেগুলার/হোলসেল"}) • COD: ৳
+                  {feeModalOrder.orderType === "reseller"
+                    ? (feeModalOrder.resellerDetails?.customerCodAmount || feeModalOrder.total)
+                    : feeModalOrder.total}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFeeModalOrder(null)}
+                style={{ background: "#f1f5f9", border: "none", borderRadius: "8px", width: "30px", height: "30px", cursor: "pointer", fontWeight: "900" }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveCourierFee} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+              <div>
+                <label style={{ display: "block", fontSize: "12px", fontWeight: "800", color: "#334155", marginBottom: "4px" }}>
+                  পার্সেলের ওজন (Weight kg)
+                </label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0.1"
+                  value={feeForm.chargedWeightKg}
+                  onChange={(e) => setFeeForm((p) => ({ ...p, chargedWeightKg: e.target.value }))}
+                  style={{ width: "100%", padding: "9px 12px", borderRadius: "8px", border: "1.5px solid #cbd5e1", fontSize: "13.5px", boxSizing: "border-box" }}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: "block", fontSize: "12px", fontWeight: "800", color: "#334155", marginBottom: "4px" }}>
+                  Pathao ডেলিভারি চার্জ (৳)
+                </label>
+                <input
+                  type="number"
+                  step="1"
+                  min="0"
+                  value={feeForm.pathaoDeliveryFee}
+                  onChange={(e) => setFeeForm((p) => ({ ...p, pathaoDeliveryFee: e.target.value }))}
+                  style={{ width: "100%", padding: "9px 12px", borderRadius: "8px", border: "1.5px solid #cbd5e1", fontSize: "13.5px", boxSizing: "border-box" }}
+                  required
+                />
+              </div>
+
+              <div>
+                <label style={{ display: "block", fontSize: "12px", fontWeight: "800", color: "#334155", marginBottom: "4px" }}>
+                  Pathao COD 1% ফি (৳)
+                </label>
+                <input
+                  type="number"
+                  step="1"
+                  min="0"
+                  value={feeForm.pathaoCodFee}
+                  onChange={(e) => setFeeForm((p) => ({ ...p, pathaoCodFee: e.target.value }))}
+                  style={{ width: "100%", padding: "9px 12px", borderRadius: "8px", border: "1.5px solid #cbd5e1", fontSize: "13.5px", boxSizing: "border-box" }}
+                  required
+                />
+              </div>
+
+              <div style={{ background: "#fff1f2", border: "1px solid #fecdd3", padding: "10px 12px", borderRadius: "8px", fontSize: "12px", color: "#334155" }}>
+                {(() => {
+                  const totalP = Math.round(Number(feeForm.pathaoDeliveryFee || 0) + Number(feeForm.pathaoCodFee || 0));
+                  const baseD = Number(
+                    feeModalOrder.orderType === "reseller"
+                      ? (feeModalOrder.resellerDetails?.deliveryFee ?? feeModalOrder.deliveryCharge ?? 0)
+                      : (feeModalOrder.deliveryCharge || 0)
+                  );
+                  const extra = totalP > baseD ? totalP - baseD : 0;
+                  return (
+                    <div>
+                      Pathao মোট: <strong>৳{totalP}</strong> | বেস: <strong>৳{baseD}</strong> →{" "}
+                      <strong style={{ color: extra > 0 ? "#dc2626" : "#16a34a" }}>
+                        {extra > 0 ? `বাড়তি কাটা: -৳${extra}` : "৳0 (কোনো বাড়তি কাটবে না)"}
+                      </strong>
+                    </div>
+                  );
+                })()}
+              </div>
+
+              <div style={{ display: "flex", gap: "10px", justifyContent: "flex-end", marginTop: "6px" }}>
+                <button
+                  type="button"
+                  onClick={() => setFeeModalOrder(null)}
+                  style={{ padding: "9px 16px", borderRadius: "8px", border: "1px solid #cbd5e1", background: "#f8fafc", cursor: "pointer", fontWeight: "700" }}
+                >
+                  বাতিল
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingFee}
+                  style={{ padding: "9px 18px", borderRadius: "8px", border: "none", background: "#be123c", color: "#fff", cursor: "pointer", fontWeight: "900" }}
+                >
+                  {savingFee ? "সেভ হচ্ছে..." : "💾 সেভ ও সিঙ্ক করুন"}
                 </button>
               </div>
             </form>

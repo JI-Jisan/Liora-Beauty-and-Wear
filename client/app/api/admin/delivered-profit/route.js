@@ -26,19 +26,37 @@ function computeDeliveryDeduction(order, deliveryInside = 70, deliveryOutside = 
     return Math.max(0, Number(order.deliveryCostDeduction));
   }
   const customerPaidDelivery = Math.max(0, Number(order.deliveryCharge || 0));
+  const cd = order.courierDetails || {};
+  const rd = order.resellerDetails || {};
+  const recordedPathaoTotal = Math.max(
+    0,
+    Number(
+      cd.pathaoTotalCharge ||
+        ((cd.pathaoDeliveryFee || rd.pathaoDeliveryFee || 0) + (cd.pathaoCodFee || rd.pathaoCodFee || 0))
+    )
+  );
 
   // Reseller COD includes customer delivery fee when > 0, so Pathao deducts it from COD.
-  // If deliveryCharge === 0 (Free Delivery), Pathao still deducts zone delivery charge.
+  // If Pathao actual total > base delivery (70/130), Pathao deducts the full pathaoTotalCharge (and excess came from resellerProfit).
   if (order.orderType === "reseller") {
-    return customerPaidDelivery > 0
+    const baseDel = customerPaidDelivery > 0
       ? customerPaidDelivery
       : computeFreeDeliveryDefault(order, deliveryInside, deliveryOutside);
+    return recordedPathaoTotal > baseDel ? recordedPathaoTotal : baseDel;
   }
 
   // Normal retail/wholesale: customer deliveryCharge is already excluded from itemsSellTotal.
-  // Only when deliveryCharge === 0 (Free Delivery), courier cost comes out of our profit.
-  if (customerPaidDelivery > 0) return 0;
-  return computeFreeDeliveryDefault(order, deliveryInside, deliveryOutside);
+  // If deliveryCharge === 0 (Free Delivery), full courier cost comes out of our profit.
+  if (customerPaidDelivery === 0) {
+    const freeBase = computeFreeDeliveryDefault(order, deliveryInside, deliveryOutside);
+    return recordedPathaoTotal > freeBase ? recordedPathaoTotal : freeBase;
+  }
+
+  // Paid delivery on retail/wholesale: only excess above customer-paid delivery reduces LIORA profit.
+  if (recordedPathaoTotal > customerPaidDelivery) {
+    return recordedPathaoTotal - customerPaidDelivery;
+  }
+  return 0;
 }
 
 export async function GET(req) {
@@ -121,6 +139,13 @@ export async function GET(req) {
 
       const isReseller = order.orderType === "reseller";
       const rd = order.resellerDetails || {};
+      const cd = order.courierDetails || {};
+      const pathaoDeliveryFee = Math.max(0, Number(cd.pathaoDeliveryFee ?? rd.pathaoDeliveryFee ?? 0));
+      const pathaoCodFee = Math.max(0, Number(cd.pathaoCodFee ?? rd.pathaoCodFee ?? 0));
+      const pathaoTotalCharge = Math.max(0, Number(cd.pathaoTotalCharge || (pathaoDeliveryFee + pathaoCodFee)));
+      const chargedWeightKg = Number(cd.chargedWeightKg || 0.5);
+      const extraCourierFee = Math.max(0, Number(rd.extraCourierFee ?? cd.extraCourierDeduction ?? 0));
+      const grossResellerProfit = isReseller ? Math.max(0, Number(rd.grossProfit || (Number(rd.resellerProfit || 0) + extraCourierFee))) : 0;
       const customerCodAmount = isReseller
         ? Math.max(0, Number(rd.customerCodAmount || order.total || itemsSellTotal + deliveryCharge))
         : 0;
@@ -150,6 +175,12 @@ export async function GET(req) {
         resellerStore: rd.storeName || "",
         customerCodAmount,
         resellerProfit,
+        grossResellerProfit,
+        extraCourierFee,
+        pathaoDeliveryFee,
+        pathaoCodFee,
+        pathaoTotalCharge,
+        chargedWeightKg,
         grossCollection,
         shippedBy: order.shippedBy || "Jisan",
         courierStatus: order.courierDetails?.courierStatus || "",

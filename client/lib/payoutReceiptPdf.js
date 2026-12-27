@@ -226,79 +226,112 @@ export async function downloadPayoutReceiptPdf(payout, orders = [], customer = n
   y += 4;
 
   if (validOrders.length > 0) {
-    // Table Header
+    // Table Header (detailed Pathao Delivery + 1% COD + Extra Fee breakdown)
     doc.setFillColor(15, 23, 42);
     doc.rect(14, y, 182, 7.5, "F");
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(7.8);
+    doc.setFontSize(7.2);
     doc.setTextColor(255, 255, 255);
-    doc.text("#", 17, y + 5.2);
-    doc.text("Date", 25, y + 5.2);
-    doc.text("Order ID", 46, y + 5.2);
-    doc.text("Customer", 78, y + 5.2);
-    doc.text("COD", 125, y + 5.2, { align: "right" });
-    doc.text("Cost + Del", 156, y + 5.2, { align: "right" });
-    doc.text("Your Profit", 193, y + 5.2, { align: "right" });
+    doc.text("#", 16, y + 5.1);
+    doc.text("Order & Date", 22, y + 5.1);
+    doc.text("Customer", 58, y + 5.1);
+    doc.text("COD", 96, y + 5.1, { align: "right" });
+    doc.text("Cost+BaseDel", 123, y + 5.1, { align: "right" });
+    doc.text("Pathao (Del+COD)", 157, y + 5.1, { align: "right" });
+    doc.text("Extra(-)", 173, y + 5.1, { align: "right" });
+    doc.text("Net Profit", 194, y + 5.1, { align: "right" });
     y += 7.5;
 
     let sumProfit = 0;
+    let sumExtraFee = 0;
+    let sumGross = 0;
     validOrders.forEach((ord, idx) => {
-      if (y > 255) {
+      if (y > 250) {
         doc.addPage();
         y = 18;
       }
 
       const rd = ord.resellerDetails || {};
+      const cd = ord.courierDetails || {};
       const cod = Number(ord.customerCodAmount ?? rd.customerCodAmount ?? ord.total ?? 0);
       const baseCost = Number(ord.baseCost ?? rd.baseCost ?? ord.subtotal ?? 0);
       const delFee = Number(ord.deliveryFee ?? rd.deliveryFee ?? ord.deliveryCharge ?? 0);
+      const pDel = Number(ord.pathaoDeliveryFee ?? rd.pathaoDeliveryFee ?? cd.pathaoDeliveryFee ?? 0);
+      const pCod = Number(ord.pathaoCodFee ?? rd.pathaoCodFee ?? cd.pathaoCodFee ?? 0);
+      const pTotal = Number(ord.pathaoTotalCharge ?? cd.pathaoTotalCharge ?? (pDel + pCod)) || 0;
+      const extraFee = Number(ord.extraCourierFee ?? rd.extraCourierFee ?? cd.extraCourierDeduction ?? 0);
       const profit = Number(ord.resellerProfit ?? rd.resellerProfit ?? 0);
-      sumProfit += profit;
+      const gross = Number(ord.grossProfit ?? rd.grossProfit ?? (profit + extraFee));
 
+      sumProfit += profit;
+      sumExtraFee += extraFee;
+      sumGross += gross;
+
+      const rowH = 9.5;
       const rowFill = idx % 2 === 0 ? [255, 255, 255] : [248, 250, 252];
       doc.setFillColor(...rowFill);
-      doc.rect(14, y, 182, 7.5, "F");
+      doc.rect(14, y, 182, rowH, "F");
       doc.setDrawColor(...borderLine);
-      doc.line(14, y + 7.5, 196, y + 7.5);
+      doc.line(14, y + rowH, 196, y + rowH);
 
       doc.setFont("helvetica", "normal");
-      doc.setFontSize(8);
+      doc.setFontSize(7.5);
       doc.setTextColor(...darkNavy);
-      doc.text(String(idx + 1), 17, y + 5);
-      doc.text(new Date(ord.createdAt || Date.now()).toLocaleDateString("en-GB"), 25, y + 5);
+      doc.text(String(idx + 1), 16, y + 4.5);
+
       doc.setFont("helvetica", "bold");
       doc.setTextColor(2, 132, 199);
-      doc.text(String(ord.orderNumber || ""), 46, y + 5);
-
+      doc.text(String(ord.orderNumber || ""), 22, y + 4.3);
       doc.setFont("helvetica", "normal");
+      doc.setFontSize(6.8);
+      doc.setTextColor(...muted);
+      doc.text(new Date(ord.createdAt || Date.now()).toLocaleDateString("en-GB"), 22, y + 7.9);
+
+      doc.setFontSize(7.5);
       doc.setTextColor(...darkNavy);
-      drawSmartText(doc, ord.customerName || "Customer", 78, y + 5, {
-        fontSizePt: 8,
-        maxWidthMm: 34,
+      drawSmartText(doc, ord.customerName || "Customer", 58, y + 5.5, {
+        fontSizePt: 7.5,
+        maxWidthMm: 26,
         color: darkNavy,
       });
 
-      doc.text(`${cod}`, 125, y + 5, { align: "right" });
+      doc.text(`${cod}`, 96, y + 5.5, { align: "right" });
       doc.setTextColor(...muted);
-      doc.text(`${baseCost} + ${delFee}`, 156, y + 5, { align: "right" });
+      doc.text(`${baseCost}+${delFee}`, 123, y + 5.5, { align: "right" });
+
+      if (pTotal > 0) {
+        doc.setFontSize(7);
+        doc.text(`${pDel}+${pCod}=${pTotal}`, 157, y + 5.5, { align: "right" });
+      } else {
+        doc.text("Standard", 157, y + 5.5, { align: "right" });
+      }
+
+      doc.setFontSize(7.5);
+      doc.setTextColor(...(extraFee > 0 ? primaryRose : muted));
+      doc.text(extraFee > 0 ? `-${extraFee}` : "0", 173, y + 5.5, { align: "right" });
 
       doc.setFont("helvetica", "bold");
       doc.setTextColor(...emerald);
-      doc.text(`${profit} Tk`, 193, y + 5, { align: "right" });
+      doc.text(`${profit} Tk`, 194, y + 5.5, { align: "right" });
 
-      y += 7.5;
+      y += rowH;
     });
 
     // Summary row
     doc.setFillColor(...blushBg);
-    doc.rect(14, y, 182, 8, "F");
+    doc.rect(14, y, 182, 10, "F");
     doc.setFont("helvetica", "bold");
+    doc.setFontSize(7.8);
+    doc.setTextColor(...muted);
+    if (sumExtraFee > 0) {
+      doc.text(`Gross: ${sumGross.toLocaleString()} Tk   |   Extra Courier Cut: -${sumExtraFee.toLocaleString()} Tk`, 18, y + 6.4);
+    }
     doc.setFontSize(8.5);
     doc.setTextColor(...primaryRose);
-    doc.text("Total Linked Orders Profit:", 156, y + 5.4, { align: "right" });
+    doc.text("Net Paid:", 168, y + 6.4, { align: "right" });
     doc.setTextColor(...emerald);
-    doc.text(`${sumProfit.toLocaleString()} Tk`, 193, y + 5.4, { align: "right" });
-    y += 12;
+    doc.text(`${sumProfit.toLocaleString()} Tk`, 194, y + 6.4, { align: "right" });
+    y += 14;
   } else if (fallbackNumbers.length > 0) {
     doc.setFillColor(248, 250, 252);
     doc.setDrawColor(...borderLine);

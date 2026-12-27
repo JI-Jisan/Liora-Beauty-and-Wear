@@ -31,6 +31,10 @@ export async function GET(req) {
         await applyPathaoOrderStatusUpdate(order, {
           consignmentId: code,
           rawStatus: info.orderStatusSlug || info.orderStatus,
+          deliveryFee: info.deliveryFee || null,
+          codFee: info.codFee || null,
+          totalFee: info.totalFee || null,
+          itemWeight: info.itemWeight || null,
         });
       }
     }
@@ -85,6 +89,10 @@ export async function POST(req) {
           await applyPathaoOrderStatusUpdate(order, {
             consignmentId: cid,
             rawStatus: info.orderStatusSlug || info.orderStatus,
+            deliveryFee: info.deliveryFee || null,
+            codFee: info.codFee || null,
+            totalFee: info.totalFee || null,
+            itemWeight: info.itemWeight || null,
           });
           syncedCount++;
           if (prevStatus !== "Delivered" && order.status === "Delivered") {

@@ -59,12 +59,25 @@ export async function POST(req) {
       );
     }
 
-    // Authoritatively verify live status with Pathao API when consignmentId is available
+    let feeDetails = {
+      deliveryFee: body.delivery_fee !== undefined ? Number(body.delivery_fee) : null,
+      codFee: body.cod_fee !== undefined ? Number(body.cod_fee) : null,
+      totalFee: body.total_fee !== undefined ? Number(body.total_fee) : null,
+      itemWeight: body.item_weight !== undefined ? Number(body.item_weight) : null,
+    };
+
+    // Authoritatively verify live status & fee info with Pathao API when consignmentId is available
     if (consignmentId) {
       try {
         const liveInfo = await getPathaoOrderInfo(consignmentId);
-        if (liveInfo?.success && (liveInfo.orderStatusSlug || liveInfo.orderStatus)) {
-          rawStatus = String(liveInfo.orderStatusSlug || liveInfo.orderStatus).toLowerCase().trim();
+        if (liveInfo?.success) {
+          if (liveInfo.orderStatusSlug || liveInfo.orderStatus) {
+            rawStatus = String(liveInfo.orderStatusSlug || liveInfo.orderStatus).toLowerCase().trim();
+          }
+          if (liveInfo.deliveryFee > 0) feeDetails.deliveryFee = liveInfo.deliveryFee;
+          if (liveInfo.codFee > 0) feeDetails.codFee = liveInfo.codFee;
+          if (liveInfo.totalFee > 0) feeDetails.totalFee = liveInfo.totalFee;
+          if (liveInfo.itemWeight) feeDetails.itemWeight = liveInfo.itemWeight;
         }
       } catch {
         // Proceed with webhook status if live lookup momentarily times out
@@ -75,6 +88,7 @@ export async function POST(req) {
       consignmentId,
       rawStatus,
       rawEvent,
+      ...feeDetails,
     });
 
     return NextResponse.json(

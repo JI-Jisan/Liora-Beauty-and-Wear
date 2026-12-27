@@ -168,10 +168,10 @@ export default function ResellerPage() {
   const deliveryCharge = dropshipForm.district === "Dhaka" ? 80 : 130;
   const unitResellerCost = selectedProduct
     ? Number(
-        selectedProduct.resellerPrice > 0
-          ? selectedProduct.resellerPrice
-          : Math.round(Number(selectedProduct.offerPrice || selectedProduct.originalPrice || 100) * discountMultiplier)
-      )
+      selectedProduct.resellerPrice > 0
+        ? selectedProduct.resellerPrice
+        : Math.round(Number(selectedProduct.offerPrice || selectedProduct.originalPrice || 100) * discountMultiplier)
+    )
     : 0;
   const totalCost = unitResellerCost * (Number(dropshipForm.qty) || 1);
   const codAmount = Number(dropshipForm.customerCodAmount) || 0;
@@ -296,7 +296,7 @@ export default function ResellerPage() {
       let token = null;
       try {
         token = await getIdToken();
-      } catch {}
+      } catch { }
 
       const res = await fetch("/api/wholesale/apply", {
         method: "POST",
@@ -878,8 +878,8 @@ export default function ResellerPage() {
                       <th style={{ padding: "10px 14px", fontWeight: 800 }}>Order #</th>
                       <th style={{ padding: "10px 14px", fontWeight: 800 }}>কাস্টমার ও প্রোডাক্ট</th>
                       <th style={{ padding: "10px 14px", fontWeight: 800, textAlign: "right" }}>COD</th>
-                      <th style={{ padding: "10px 14px", fontWeight: 800, textAlign: "right" }}>কেনা + ডেলিভারি</th>
-                      <th style={{ padding: "10px 14px", fontWeight: 800, textAlign: "right" }}>আপনার আয়</th>
+                      <th style={{ padding: "10px 14px", fontWeight: 800, textAlign: "right" }}>কেনা + বেস / Pathao</th>
+                      <th style={{ padding: "10px 14px", fontWeight: 800, textAlign: "right" }}>আপনার আয় (নিট)</th>
                       <th style={{ padding: "10px 14px", fontWeight: 800, textAlign: "center" }}>ডেলিভারি & পেমেন্ট স্ট্যাটাস</th>
                     </tr>
                   </thead>
@@ -933,10 +933,25 @@ export default function ResellerPage() {
                               ৳{rd.customerCodAmount || ord.total}
                             </td>
                             <td style={{ padding: "12px 14px", textAlign: "right", fontSize: 11.5, color: "#64748b" }}>
-                              ৳{rd.baseCost || ord.subtotal} + ৳{rd.deliveryFee ?? ord.deliveryCharge ?? 0}
+                              <div>কেনা ৳{rd.baseCost || ord.subtotal} + বেস ৳{rd.deliveryFee ?? ord.deliveryCharge ?? 0}</div>
+                              {((rd.pathaoDeliveryFee || 0) > 0 || (rd.pathaoCodFee || 0) > 0) && (
+                                <div style={{ fontSize: 10.5, color: "#475569", marginTop: 2 }}>
+                                  Pathao: ৳{rd.pathaoDeliveryFee || 0}+৳{rd.pathaoCodFee || 0} (1% COD)
+                                </div>
+                              )}
+                              {(rd.extraCourierFee || 0) > 0 && (
+                                <div style={{ fontSize: 10.5, fontWeight: 800, color: "#dc2626", background: "#fef2f2", padding: "1px 6px", borderRadius: 4, display: "inline-block", marginTop: 2 }}>
+                                  বাড়তি চার্জ: -৳{rd.extraCourierFee}
+                                </div>
+                              )}
                             </td>
                             <td style={{ padding: "12px 14px", textAlign: "right", fontWeight: 900, color: ord.status === "Cancelled" ? "#94a3b8" : "#16a34a" }}>
-                              ৳{ord.status === "Cancelled" ? 0 : (rd.resellerProfit || 0)}
+                              <div>৳{ord.status === "Cancelled" ? 0 : (rd.resellerProfit || 0)}</div>
+                              {ord.status !== "Cancelled" && (rd.extraCourierFee || 0) > 0 && (
+                                <div style={{ fontSize: 10, fontWeight: 700, color: "#64748b" }}>
+                                  মূল: ৳{rd.grossProfit || ((rd.resellerProfit || 0) + (rd.extraCourierFee || 0))}
+                                </div>
+                              )}
                             </td>
                             <td style={{ padding: "12px 14px", textAlign: "center" }}>
                               <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
@@ -950,18 +965,18 @@ export default function ResellerPage() {
                                       ord.status === "Delivered"
                                         ? "#dcfce7"
                                         : ord.status === "Shipped"
-                                        ? "#ede9fe"
-                                        : ord.status === "Cancelled"
-                                        ? "#fee2e2"
-                                        : "#fef3c7",
+                                          ? "#ede9fe"
+                                          : ord.status === "Cancelled"
+                                            ? "#fee2e2"
+                                            : "#fef3c7",
                                     color:
                                       ord.status === "Delivered"
                                         ? "#15803d"
                                         : ord.status === "Shipped"
-                                        ? "#6d28d9"
-                                        : ord.status === "Cancelled"
-                                        ? "#b91c1c"
-                                        : "#b45309",
+                                          ? "#6d28d9"
+                                          : ord.status === "Cancelled"
+                                            ? "#b91c1c"
+                                            : "#b45309",
                                   }}
                                 >
                                   {ord.status}
@@ -1124,28 +1139,51 @@ export default function ResellerPage() {
                           <th style={{ padding: "8px 10px", fontWeight: 800 }}>তারিখ</th>
                           <th style={{ padding: "8px 10px", fontWeight: 800 }}>কাস্টমার</th>
                           <th style={{ padding: "8px 10px", fontWeight: 800, textAlign: "right" }}>COD</th>
-                          <th style={{ padding: "8px 10px", fontWeight: 800, textAlign: "right" }}>কেনা + ডেলিভারি</th>
-                          <th style={{ padding: "8px 10px", fontWeight: 800, textAlign: "right" }}>আপনার আয়</th>
+                          <th style={{ padding: "8px 10px", fontWeight: 800, textAlign: "right" }}>কেনা + বেস / Pathao</th>
+                          <th style={{ padding: "8px 10px", fontWeight: 800, textAlign: "right" }}>বাড়তি (-)</th>
+                          <th style={{ padding: "8px 10px", fontWeight: 800, textAlign: "right" }}>নিট আয়</th>
                         </tr>
                       </thead>
                       <tbody>
                         {(!selectedInvoiceModal.linkedOrders || selectedInvoiceModal.linkedOrders.length === 0) ? (
                           <tr>
-                            <td colSpan={6} style={{ padding: 20, textAlign: "center", color: "#64748b" }}>
+                            <td colSpan={7} style={{ padding: 20, textAlign: "center", color: "#64748b" }}>
                               এই পেমেন্টের সাথে কোনো আলাদা অর্ডার লিংক করা ছিল না।
                             </td>
                           </tr>
                         ) : (
-                          selectedInvoiceModal.linkedOrders.map((o) => (
-                            <tr key={o._id} style={{ borderBottom: "1px solid #f1f5f9" }}>
-                              <td style={{ padding: "8px 10px", fontWeight: 800, color: "#0284c7" }}>{o.orderNumber}</td>
-                              <td style={{ padding: "8px 10px" }}>{new Date(o.createdAt).toLocaleDateString("en-GB")}</td>
-                              <td style={{ padding: "8px 10px" }}>{o.customerName}</td>
-                              <td style={{ padding: "8px 10px", textAlign: "right" }}>৳{o.resellerDetails?.customerCodAmount || o.total}</td>
-                              <td style={{ padding: "8px 10px", textAlign: "right" }}>৳{o.resellerDetails?.baseCost ?? o.subtotal} + ৳{o.resellerDetails?.deliveryFee ?? o.deliveryCharge ?? 0}</td>
-                              <td style={{ padding: "8px 10px", textAlign: "right", fontWeight: 900, color: "#16a34a" }}>৳{o.resellerDetails?.resellerProfit || 0}</td>
-                            </tr>
-                          ))
+                          selectedInvoiceModal.linkedOrders.map((o) => {
+                            const ordRd = o.resellerDetails || {};
+                            const extraCut = Number(ordRd.extraCourierFee || 0);
+                            const hasPathao = (ordRd.pathaoDeliveryFee || 0) > 0 || (ordRd.pathaoCodFee || 0) > 0;
+                            return (
+                              <tr key={o._id} style={{ borderBottom: "1px solid #f1f5f9" }}>
+                                <td style={{ padding: "8px 10px", fontWeight: 800, color: "#0284c7" }}>{o.orderNumber}</td>
+                                <td style={{ padding: "8px 10px" }}>{new Date(o.createdAt).toLocaleDateString("en-GB")}</td>
+                                <td style={{ padding: "8px 10px" }}>{o.customerName}</td>
+                                <td style={{ padding: "8px 10px", textAlign: "right" }}>৳{ordRd.customerCodAmount || o.total}</td>
+                                <td style={{ padding: "8px 10px", textAlign: "right" }}>
+                                  <div>৳{ordRd.baseCost ?? o.subtotal} + বেস ৳{ordRd.deliveryFee ?? o.deliveryCharge ?? 0}</div>
+                                  {hasPathao && (
+                                    <div style={{ fontSize: 10, color: "#64748b" }}>
+                                      Pathao: ৳{ordRd.pathaoDeliveryFee || 0}+৳{ordRd.pathaoCodFee || 0} COD
+                                    </div>
+                                  )}
+                                </td>
+                                <td style={{ padding: "8px 10px", textAlign: "right", fontWeight: 800, color: extraCut > 0 ? "#dc2626" : "#64748b" }}>
+                                  {extraCut > 0 ? `-৳${extraCut}` : "৳0"}
+                                </td>
+                                <td style={{ padding: "8px 10px", textAlign: "right", fontWeight: 900, color: "#16a34a" }}>
+                                  <div>৳{ordRd.resellerProfit || 0}</div>
+                                  {extraCut > 0 && (
+                                    <div style={{ fontSize: 10, color: "#64748b", fontWeight: 700 }}>
+                                      মূল: ৳{ordRd.grossProfit || ((ordRd.resellerProfit || 0) + extraCut)}
+                                    </div>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })
                         )}
                       </tbody>
                     </table>
@@ -1202,21 +1240,21 @@ export default function ResellerPage() {
                                   lg.type === "profit_credit"
                                     ? "#dcfce7"
                                     : lg.type === "payout_withdrawal"
-                                    ? "#fef3c7"
-                                    : "#f1f5f9",
+                                      ? "#fef3c7"
+                                      : "#f1f5f9",
                                 color:
                                   lg.type === "profit_credit"
                                     ? "#15803d"
                                     : lg.type === "payout_withdrawal"
-                                    ? "#b45309"
-                                    : "#475569",
+                                      ? "#b45309"
+                                      : "#475569",
                               }}
                             >
                               {lg.type === "payout_withdrawal"
                                 ? "💸 ক্যাশআউট পে-আউট"
                                 : lg.type === "profit_credit"
-                                ? "📈 প্রফিট ক্রেডিট"
-                                : "⚙️ ওয়ালেট সমন্বয়"}
+                                  ? "📈 প্রফিট ক্রেডিট"
+                                  : "⚙️ ওয়ালেট সমন্বয়"}
                             </span>
                           </td>
                           <td
@@ -1233,8 +1271,8 @@ export default function ResellerPage() {
                             {lg.type === "profit_credit"
                               ? "— (ওয়ালেটে জমা)"
                               : lg.payoutAccount
-                              ? `${lg.payoutMethod || "bKash"}: ${lg.payoutAccount}`
-                              : "—"}
+                                ? `${lg.payoutMethod || "bKash"}: ${lg.payoutAccount}`
+                                : "—"}
                           </td>
                           <td style={{ padding: "10px 14px" }}>
                             {lg.type === "profit_credit" ? (
@@ -1290,20 +1328,20 @@ export default function ResellerPage() {
                                     lg.status === "completed"
                                       ? "#dcfce7"
                                       : lg.status === "pending"
-                                      ? "#fef3c7"
-                                      : "#fee2e2",
+                                        ? "#fef3c7"
+                                        : "#fee2e2",
                                   color:
                                     lg.status === "completed"
                                       ? "#15803d"
                                       : lg.status === "pending"
-                                      ? "#b45309"
-                                      : "#b91c1c",
+                                        ? "#b45309"
+                                        : "#b91c1c",
                                   border:
                                     lg.status === "completed"
                                       ? "1px solid #86efac"
                                       : lg.status === "pending"
-                                      ? "1px solid #fde68a"
-                                      : "1px solid #fecaca",
+                                        ? "1px solid #fde68a"
+                                        : "1px solid #fecaca",
                                   display: "inline-block",
                                   whiteSpace: "nowrap",
                                 }}
@@ -1311,8 +1349,8 @@ export default function ResellerPage() {
                                 {lg.status === "completed"
                                   ? "✓ পরিশোধিত (Paid)"
                                   : lg.status === "pending"
-                                  ? "⏳ অপেক্ষমাণ (Pending)"
-                                  : "✕ বাতিলকৃত (Cancelled)"}
+                                    ? "⏳ অপেক্ষমাণ (Pending)"
+                                    : "✕ বাতিলকৃত (Cancelled)"}
                               </span>
                             ) : (
                               <span

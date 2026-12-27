@@ -1382,11 +1382,16 @@ export default function DeliveredProfitSheet() {
 
                         <div>
                           <div style={{ fontSize: "11px", color: "#be185d", fontWeight: "800" }}>
-                            🤝 রিসেলার পায় (-)
+                            🤝 রিসেলার পায় (নিট) (-)
                           </div>
                           <div style={{ fontSize: "15px", fontWeight: "900", color: "#be185d" }}>
                             -{formatMoney(ord.resellerProfit)}
                           </div>
+                          {ord.extraCourierFee > 0 && (
+                            <div style={{ fontSize: "10.5px", color: "#dc2626", fontWeight: "700" }}>
+                              মূল {formatMoney(ord.grossResellerProfit)} (−{formatMoney(ord.extraCourierFee)} বাড়তি চার্জ)
+                            </div>
+                          )}
                           {ord.resellerName && (
                             <div style={{ fontSize: "10.5px", color: "#64748b" }}>{ord.resellerName}</div>
                           )}
@@ -1394,11 +1399,16 @@ export default function DeliveredProfitSheet() {
 
                         <div>
                           <div style={{ fontSize: "11px", color: "#64748b", fontWeight: "700" }}>
-                            {ord.isFreeDelivery ? "🚚 ফ্রি ডেলিভারি (-)" : "🚚 ডেলিভারি (-)"}
+                            {ord.isFreeDelivery ? "🚚 ফ্রি ডেলিভারি (-)" : "🚚 কুরিয়ার চার্জ (-)"}
                           </div>
                           <div style={{ fontSize: "15px", fontWeight: "900", color: "#dc2626" }}>
                             -{formatMoney(ord.deliveryCostDeduction)}
                           </div>
+                          {ord.pathaoTotalCharge > 0 && (
+                            <div style={{ fontSize: "10px", color: "#64748b" }}>
+                              Pathao: ৳{ord.pathaoDeliveryFee}+৳{ord.pathaoCodFee} COD
+                            </div>
+                          )}
                         </div>
 
                         <div>
@@ -1438,6 +1448,11 @@ export default function DeliveredProfitSheet() {
                           <div style={{ fontSize: "15px", fontWeight: "900", color: ord.deliveryCostDeduction > 0 ? "#dc2626" : "#15803d" }}>
                             {ord.deliveryCostDeduction > 0 ? `-${formatMoney(ord.deliveryCostDeduction)}` : "৳0 মাইনাস"}
                           </div>
+                          {ord.pathaoTotalCharge > 0 && (
+                            <div style={{ fontSize: "10px", color: "#64748b" }}>
+                              Pathao: ৳{ord.pathaoDeliveryFee}+৳{ord.pathaoCodFee} COD
+                            </div>
+                          )}
                         </div>
                       </>
                     )}
@@ -1558,8 +1573,14 @@ export default function DeliveredProfitSheet() {
                       {ord.isReseller ? (
                         <>
                           <div>COD: <strong>{formatMoney(ord.customerCodAmount)}</strong></div>
-                          <div style={{ color: "#be185d", fontSize: "11px" }}>রিসেলার: <strong>-{formatMoney(ord.resellerProfit)}</strong></div>
-                          <div style={{ color: "#dc2626", fontSize: "11px" }}>ডেল (-): -{formatMoney(ord.deliveryCostDeduction)}</div>
+                          <div style={{ color: "#be185d", fontSize: "11px" }}>
+                            রিসেলার: <strong>-{formatMoney(ord.resellerProfit)}</strong>
+                            {ord.extraCourierFee > 0 ? ` (-৳${ord.extraCourierFee})` : ""}
+                          </div>
+                          <div style={{ color: "#dc2626", fontSize: "11px" }}>
+                            ডেল (-): -{formatMoney(ord.deliveryCostDeduction)}
+                            {ord.pathaoTotalCharge > 0 ? ` (৳${ord.pathaoDeliveryFee}+৳${ord.pathaoCodFee})` : ""}
+                          </div>
                           <div>কেনা: <strong>{formatMoney(ord.itemsCostTotal)}</strong></div>
                         </>
                       ) : (
@@ -1568,6 +1589,7 @@ export default function DeliveredProfitSheet() {
                           <div>বিক্রি: <strong>{formatMoney(ord.itemsSellTotal - ord.discount)}</strong></div>
                           <div style={{ color: ord.deliveryCostDeduction > 0 ? "#dc2626" : "#64748b", fontSize: "11px" }}>
                             {ord.isFreeDelivery ? `ফ্রি ডেল: -${formatMoney(ord.deliveryCostDeduction)}` : `ডেল (-): -${formatMoney(ord.deliveryCostDeduction)}`}
+                            {ord.pathaoTotalCharge > 0 ? ` (৳${ord.pathaoDeliveryFee}+৳${ord.pathaoCodFee})` : ""}
                           </div>
                         </>
                       )}

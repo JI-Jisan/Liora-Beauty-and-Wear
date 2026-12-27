@@ -314,6 +314,10 @@ const OrderSchema = new mongoose.Schema(
       customerCodAmount: { type: Number, default: 0 },
       baseCost: { type: Number, default: 0 },
       deliveryFee: { type: Number, default: 0 },
+      grossProfit: { type: Number, default: null },       // বাড়তি কুরিয়ার/COD ফি বাদ দেওয়ার আগের মূল লাভ
+      extraCourierFee: { type: Number, default: 0 },      // ওজন/COD মিলে ৭০/১৩০ এর বেশি হলে সেই বাড়তি টাকা
+      pathaoDeliveryFee: { type: Number, default: 0 },    // Pathao মূল ডেলিভারি চার্জ
+      pathaoCodFee: { type: Number, default: 0 },         // Pathao COD ফি (১%)
       resellerProfit: { type: Number, default: 0 },
       settledToWallet: { type: Boolean, default: false },
       settledAt: { type: Date, default: null },
@@ -339,6 +343,11 @@ const OrderSchema = new mongoose.Schema(
       trackingCode: { type: String, default: "" },
       courierStatus: { type: String, default: "" },
       codAmount: { type: Number, default: 0 },
+      chargedWeightKg: { type: Number, default: 0.5 },
+      pathaoDeliveryFee: { type: Number, default: 0 },
+      pathaoCodFee: { type: Number, default: 0 },
+      pathaoTotalCharge: { type: Number, default: 0 },
+      extraCourierDeduction: { type: Number, default: 0 },
       dispatchedAt: { type: Date, default: null },
       lastSyncedAt: { type: Date, default: null },
     },

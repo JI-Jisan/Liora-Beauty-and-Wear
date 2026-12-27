@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/db";
 import { Order } from "@/lib/models";
 import { getAdminFromRequest } from "@/lib/adminGuard";
-import { createPathaoSingleOrder, createPathaoBulkOrders } from "@/lib/pathao";
+import { createPathaoSingleOrder, createPathaoBulkOrders, getPathaoPricePlan } from "@/lib/pathao";
+import { applyCourierFeeToOrder } from "@/lib/courierFeeHelper";
 
 export const runtime = "nodejs";
 
@@ -130,9 +131,33 @@ export async function POST(req) {
         trackingCode: result.consignmentId,
         courierStatus: result.status,
         codAmount,
+        chargedWeightKg: Number(itemWeight) || 0.5,
         dispatchedAt: new Date(),
         lastSyncedAt: new Date(),
       };
+
+      let actualDeliveryFee = Number(result.deliveryFee || 0);
+      if (actualDeliveryFee <= 0) {
+        const plan = await getPathaoPricePlan({
+          district: order.district,
+          thana: order.thana,
+          address: buildOrderAddress(order, overrideAddress),
+          cityId,
+          zoneId,
+          itemWeight: Number(itemWeight) || 0.5,
+          deliveryType: Number(deliveryType) || 48,
+        });
+        if (plan?.price > 0) actualDeliveryFee = plan.price;
+      }
+
+      if (actualDeliveryFee > 0) {
+        await applyCourierFeeToOrder(order, {
+          pathaoDeliveryFee: actualDeliveryFee,
+          chargedWeightKg: Number(itemWeight) || 0.5,
+          codPct: 1,
+          syncWalletIfSettled: false,
+        });
+      }
 
       if (order.status === "Pending" || order.status === "Confirmed") {
         order.status = "Shipped";
@@ -198,6 +223,7 @@ export async function POST(req) {
           trackingCode: "",
           courierStatus: "bulk_queued",
           codAmount,
+          chargedWeightKg: Number(itemWeight) || 0.5,
           dispatchedAt: now,
           lastSyncedAt: now,
         };

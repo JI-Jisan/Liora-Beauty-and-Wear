@@ -344,6 +344,49 @@ export async function GET(req) {
   }
 }
 
+function buildProductUpdates(item) {
+  const updates = {};
+  if (item.purchasePrice !== undefined) updates.purchasePrice = Math.max(0, Number(item.purchasePrice));
+  if (item.originalPrice !== undefined) updates.originalPrice = Math.max(0, Number(item.originalPrice));
+  if (item.offerPrice !== undefined) updates.offerPrice = Math.max(0, Number(item.offerPrice));
+  if (item.ogerioPrice !== undefined) updates.ogerioPrice = Math.max(0, Number(item.ogerioPrice));
+  if (item.wholesalePrice !== undefined) updates.wholesalePrice = Math.max(0, Number(item.wholesalePrice));
+  if (item.wholesaleMinQty !== undefined) updates.wholesaleMinQty = Math.max(1, Number(item.wholesaleMinQty));
+  if (item.resellerPrice !== undefined) updates.resellerPrice = Math.max(0, Number(item.resellerPrice));
+  if (item.campusDiscountPct !== undefined) {
+    updates.campusDiscountPct = Math.min(25, Math.max(0, Number(item.campusDiscountPct)));
+  }
+  if (item.stockQuantity !== undefined) {
+    const qty = Math.max(0, Number(item.stockQuantity));
+    updates.stockQuantity = qty;
+    updates.stockStatus = qty <= 0 ? "Out of Stock" : qty <= 5 ? "Limited Stock" : "In Stock";
+    updates.inStock = qty > 0;
+  }
+  return updates;
+}
+
+function formatUpdatedMatrixProduct(updated) {
+  const purchasePrice = updated.purchasePrice || 0;
+  const offerPrice = updated.offerPrice || updated.originalPrice || 0;
+  const unitProfit = offerPrice - purchasePrice;
+  const profitMarginPct = offerPrice > 0 ? parseFloat(((unitProfit / offerPrice) * 100).toFixed(1)) : 0;
+  return {
+    _id: updated._id,
+    purchasePrice: updated.purchasePrice,
+    originalPrice: updated.originalPrice,
+    offerPrice: updated.offerPrice,
+    ogerioPrice: updated.ogerioPrice,
+    wholesalePrice: updated.wholesalePrice,
+    wholesaleMinQty: updated.wholesaleMinQty,
+    resellerPrice: updated.resellerPrice,
+    campusDiscountPct: updated.campusDiscountPct,
+    stockQuantity: updated.stockQuantity,
+    stockStatus: updated.stockStatus,
+    unitProfit,
+    profitMarginPct,
+  };
+}
+
 export async function PATCH(req) {
   try {
     const admin = await requireAdmin(req);
@@ -354,29 +397,76 @@ export async function PATCH(req) {
     await connectToDatabase();
     const body = await req.json();
 
+    // Batch Save All Changed Rows
+    if (Array.isArray(body.items) && body.items.length > 0) {
+      const validItems = body.items.filter((it) => it && it.productId);
+      if (validItems.length === 0) {
+        return NextResponse.json({ success: false, error: "No valid items provided." }, { status: 400 });
+      }
+
+      const bulkOps = [];
+      const updatesByProductId = new Map();
+      for (const item of validItems) {
+        const pid = String(item.productId);
+        const updates = buildProductUpdates(item);
+        if (Object.keys(updates).length === 0) continue;
+        updatesByProductId.set(pid, updates);
+        bulkOps.push({
+          updateOne: {
+            filter: { _id: pid },
+            update: { $set: updates },
+          },
+        });
+      }
+
+      if (bulkOps.length === 0) {
+        return NextResponse.json({ success: false, error: "No price/stock fields to update." }, { status: 400 });
+      }
+
+      await Product.bulkWrite(bulkOps, { ordered: false });
+
+      const updatedIds = Array.from(updatesByProductId.keys());
+      const updatedDocs = await Product.find({ _id: { $in: updatedIds } }).lean();
+
+      let updatedOrdersCount = 0;
+      for (const doc of updatedDocs) {
+        const pid = String(doc._id);
+        const updates = updatesByProductId.get(pid) || {};
+        if (updates.purchasePrice !== undefined) {
+          await syncProductBatchCost(pid, doc.purchasePrice);
+          updatedOrdersCount += await syncActiveOrdersCost(pid, doc.purchasePrice);
+        }
+        if (updates.resellerPrice !== undefined && doc.resellerPrice > 0) {
+          updatedOrdersCount += await syncActiveResellerOrdersPrice(pid, doc.resellerPrice);
+        }
+        if (matrixCatalogCache) {
+          const idx = matrixCatalogCache.findIndex((p) => String(p._id) === pid);
+          if (idx !== -1) {
+            matrixCatalogCache[idx] = { ...matrixCatalogCache[idx], ...updates };
+          }
+        }
+      }
+
+      invalidateSearchCatalog();
+
+      return NextResponse.json({
+        success: true,
+        updatedCount: updatedDocs.length,
+        updatedOrdersCount,
+        message:
+          updatedOrdersCount > 0
+            ? `✅ একসাথে ${updatedDocs.length}টি প্রোডাক্ট সেভ হয়েছে (+ ${updatedOrdersCount}টি অ্যাক্টিভ অর্ডার সিঙ্ক)!`
+            : `✅ একসাথে ${updatedDocs.length}টি প্রোডাক্ট সফলভাবে সেভ হয়েছে!`,
+        products: updatedDocs.map(formatUpdatedMatrixProduct),
+      });
+    }
+
     const { productId } = body;
     if (!productId) {
       return NextResponse.json({ success: false, error: "Product ID is required." }, { status: 400 });
     }
 
-    const updates = {};
-    if (body.purchasePrice !== undefined) updates.purchasePrice = Math.max(0, Number(body.purchasePrice));
-    if (body.originalPrice !== undefined) updates.originalPrice = Math.max(0, Number(body.originalPrice));
-    if (body.offerPrice !== undefined) updates.offerPrice = Math.max(0, Number(body.offerPrice));
-    if (body.ogerioPrice !== undefined) updates.ogerioPrice = Math.max(0, Number(body.ogerioPrice));
-    if (body.wholesalePrice !== undefined) updates.wholesalePrice = Math.max(0, Number(body.wholesalePrice));
-    if (body.wholesaleMinQty !== undefined) updates.wholesaleMinQty = Math.max(1, Number(body.wholesaleMinQty));
-    if (body.resellerPrice !== undefined) updates.resellerPrice = Math.max(0, Number(body.resellerPrice));
-    if (body.campusDiscountPct !== undefined) {
-      updates.campusDiscountPct = Math.min(25, Math.max(0, Number(body.campusDiscountPct)));
-    }
-    if (body.stockQuantity !== undefined) {
-      const qty = Math.max(0, Number(body.stockQuantity));
-      updates.stockQuantity = qty;
-      updates.stockStatus = qty <= 0 ? "Out of Stock" : qty <= 5 ? "Limited Stock" : "In Stock";
-      updates.inStock = qty > 0;
-    }
-
+    const updates = buildProductUpdates(body);
     const updated = await Product.findByIdAndUpdate(productId, { $set: updates }, { new: true })
       .populate("category", "name")
       .populate("brand", "name")
@@ -406,33 +496,13 @@ export async function PATCH(req) {
     }
     invalidateSearchCatalog();
 
-    // Calculate updated profit metrics
-    const purchasePrice = updated.purchasePrice || 0;
-    const offerPrice = updated.offerPrice || updated.originalPrice || 0;
-    const unitProfit = offerPrice - purchasePrice;
-    const profitMarginPct = offerPrice > 0 ? parseFloat(((unitProfit / offerPrice) * 100).toFixed(1)) : 0;
-
     return NextResponse.json({
       success: true,
       updatedOrdersCount,
       message: updatedOrdersCount > 0
         ? `Pricing updated for "${updated.name}" (+ ${updatedOrdersCount} active order cost synced)!`
         : `Pricing updated for "${updated.name}"!`,
-      product: {
-        _id: updated._id,
-        purchasePrice: updated.purchasePrice,
-        originalPrice: updated.originalPrice,
-        offerPrice: updated.offerPrice,
-        ogerioPrice: updated.ogerioPrice,
-        wholesalePrice: updated.wholesalePrice,
-        wholesaleMinQty: updated.wholesaleMinQty,
-        resellerPrice: updated.resellerPrice,
-        campusDiscountPct: updated.campusDiscountPct,
-        stockQuantity: updated.stockQuantity,
-        stockStatus: updated.stockStatus,
-        unitProfit,
-        profitMarginPct,
-      },
+      product: formatUpdatedMatrixProduct(updated),
     });
   } catch (err) {
     console.error("Error in profit-matrix PATCH:", err);
