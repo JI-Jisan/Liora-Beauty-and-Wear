@@ -29,6 +29,7 @@ export default function ResellerPage() {
   const [loadingWallet, setLoadingWallet] = useState(true);
   const [orderEarningsFilter, setOrderEarningsFilter] = useState("all"); // 'all' | 'due' | 'paid' | 'upcoming'
   const [selectedInvoiceModal, setSelectedInvoiceModal] = useState(null);
+  const [selectedOrderModal, setSelectedOrderModal] = useState(null); // Pathao-style Order Fee Breakdown Modal
 
   // Products for dropship order builder
   const [products, setProducts] = useState([]);
@@ -50,10 +51,10 @@ export default function ResellerPage() {
   const [orderMessage, setOrderMessage] = useState("");
   const [orderError, setOrderError] = useState("");
 
-  // Payout Request Modal State
+  // Payout Request Modal State (Order-Selection based so Reseller cannot enter arbitrary fake amount)
   const [isPayoutModalOpen, setIsPayoutModalOpen] = useState(false);
+  const [selectedPayoutOrderIds, setSelectedPayoutOrderIds] = useState([]);
   const [payoutForm, setPayoutForm] = useState({
-    amount: "",
     payoutMethod: "bKash",
     payoutAccount: "",
     note: "",
@@ -61,6 +62,33 @@ export default function ResellerPage() {
   const [submittingPayout, setSubmittingPayout] = useState(false);
   const [payoutSuccess, setPayoutSuccess] = useState("");
   const [payoutError, setPayoutError] = useState("");
+
+  // Unpaid Delivered orders eligible for payout request
+  const eligiblePayoutOrders = useMemo(() => {
+    const lockedSet = new Set((walletData.lockedOrderIds || []).map(String));
+    return (walletData.orders || []).filter((ord) => {
+      const rd = ord.resellerDetails || {};
+      const ps = rd.payoutStatus || "pending_delivery";
+      const isSettled = ord.status === "Delivered" || Boolean(rd.settledToWallet);
+      const isNotCancelled = ord.status !== "Cancelled";
+      const isNotPaid = ps !== "invoiced" && !rd.payoutInvoiceId;
+      const isNotLocked = !lockedSet.has(String(ord._id)) && !rd.isPendingWithdrawal;
+      return isNotCancelled && isSettled && isNotPaid && isNotLocked && (Number(rd.resellerProfit || 0) > 0);
+    });
+  }, [walletData.orders, walletData.lockedOrderIds]);
+
+  const selectedPayoutTotal = useMemo(() => {
+    const selSet = new Set(selectedPayoutOrderIds.map(String));
+    return eligiblePayoutOrders
+      .filter((o) => selSet.has(String(o._id)))
+      .reduce((sum, o) => sum + Math.max(0, Number(o.resellerDetails?.resellerProfit || 0)), 0);
+  }, [eligiblePayoutOrders, selectedPayoutOrderIds]);
+
+  const openPayoutModal = () => {
+    setPayoutError("");
+    setSelectedPayoutOrderIds(eligiblePayoutOrders.map((o) => String(o._id)));
+    setIsPayoutModalOpen(true);
+  };
 
   // Application Form for Non-Resellers
   const [applyForm, setApplyForm] = useState({
@@ -254,9 +282,12 @@ export default function ResellerPage() {
 
   const handlePayoutSubmit = async (e) => {
     e.preventDefault();
-    const amt = Number(payoutForm.amount);
-    if (!amt || amt < 300) {
-      setPayoutError("নূন্যতম ৩০০ টাকা ক্যাশআউট রিকোয়েস্ট করতে হবে");
+    if (selectedPayoutOrderIds.length === 0) {
+      setPayoutError("ক্যাশআউট করার জন্য কমপক্ষে ১টি ডেলিভারি হওয়া অর্ডার সিলেক্ট করুন");
+      return;
+    }
+    if (selectedPayoutTotal < 300) {
+      setPayoutError("নির্বাচিত অর্ডারগুলোর মোট নিট প্রাপ্য কমপক্ষে ৩০০ টাকা হতে হবে");
       return;
     }
 
@@ -272,7 +303,12 @@ export default function ResellerPage() {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify(payoutForm),
+        body: JSON.stringify({
+          orderIds: selectedPayoutOrderIds,
+          payoutMethod: payoutForm.payoutMethod,
+          payoutAccount: payoutForm.payoutAccount,
+          note: payoutForm.note,
+        }),
       });
 
       const data = await res.json();
@@ -485,7 +521,7 @@ export default function ResellerPage() {
                 )}
                 <button
                   type="button"
-                  onClick={() => setIsPayoutModalOpen(true)}
+                  onClick={openPayoutModal}
                   style={{
                     marginTop: 8,
                     background: "#be123c",
@@ -498,7 +534,7 @@ export default function ResellerPage() {
                     cursor: "pointer",
                   }}
                 >
-                  💸 Request Payout (বিকাশ/নগদ)
+                  💸 Request Payout (অর্ডার সিলেক্ট করে)
                 </button>
               </div>
 
@@ -910,12 +946,22 @@ export default function ResellerPage() {
                             (rd.payoutReceiptNumber && inv.receiptNumber === rd.payoutReceiptNumber)
                         );
                         return (
-                          <tr key={ord._id} style={{ borderBottom: "1px solid #f1f5f9" }}>
+                          <tr
+                            key={ord._id}
+                            onClick={() => setSelectedOrderModal(ord)}
+                            style={{ borderBottom: "1px solid #f1f5f9", cursor: "pointer", transition: "background 0.15s" }}
+                            title="ক্লিক করে COD, ডেলিভারি ও 1% COD ফি-র বিস্তারিত দেখুন"
+                          >
                             <td style={{ padding: "12px 14px", color: "#64748b", whiteSpace: "nowrap" }}>
                               {new Date(ord.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
                             </td>
                             <td style={{ padding: "12px 14px", fontWeight: 800, color: "#0284c7" }}>
-                              {ord.orderNumber}
+                              <div style={{ textDecoration: "underline" }}>{ord.orderNumber}</div>
+                              {ord.courierDetails?.consignmentId && (
+                                <div style={{ fontSize: 10, color: "#64748b", fontFamily: "monospace", fontWeight: 600 }}>
+                                  {ord.courierDetails.consignmentId}
+                                </div>
+                              )}
                             </td>
                             <td style={{ padding: "12px 14px" }}>
                               <div style={{ fontWeight: 700, color: "#0f172a" }}>{ord.customerName}</div>
@@ -978,7 +1024,10 @@ export default function ResellerPage() {
                                 {ps === "invoiced" ? (
                                   <button
                                     type="button"
-                                    onClick={() => matchedInvoice && setSelectedInvoiceModal(matchedInvoice)}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      if (matchedInvoice) setSelectedInvoiceModal(matchedInvoice);
+                                    }}
                                     style={{
                                       background: "#dcfce7",
                                       color: "#15803d",
@@ -992,6 +1041,10 @@ export default function ResellerPage() {
                                   >
                                     ✅ Paid {rd.payoutReceiptNumber ? `• ${rd.payoutReceiptNumber}` : ""}
                                   </button>
+                                ) : rd.isPendingWithdrawal ? (
+                                  <span style={{ fontSize: 10.5, fontWeight: 800, color: "#b45309", background: "#fef3c7", padding: "2px 7px", borderRadius: 8, border: "1px solid #fde68a" }}>
+                                    ⏳ ক্যাশআউট প্রসেসিংয়ে
+                                  </span>
                                 ) : ["in_review", "due", "preparing"].includes(ps) ? (
                                   <span style={{ fontSize: 10.5, fontWeight: 800, color: "#be123c", background: "#fff1f2", padding: "2px 7px", borderRadius: 8, border: "1px solid #fecdd3" }}>
                                     💰 ওয়ালেটে জমা (পাবেন)
@@ -999,6 +1052,9 @@ export default function ResellerPage() {
                                 ) : ps === "pending_delivery" ? (
                                   <span style={{ fontSize: 10.5, color: "#64748b" }}>⏳ ডেলিভারি বাকি</span>
                                 ) : null}
+                                <span style={{ fontSize: 10, color: "#0284c7", fontWeight: 700 }}>
+                                  🔍 বিস্তারিত চার্জ দেখুন
+                                </span>
                               </div>
                             </td>
                           </tr>
@@ -1504,20 +1560,149 @@ export default function ResellerPage() {
         )}
       </div>
 
-      {/* Payout Request Modal */}
+      {/* Order Fee Breakdown Modal (Pathao-Style View) */}
+      {selectedOrderModal && (() => {
+        const ord = selectedOrderModal;
+        const rd = ord.resellerDetails || {};
+        const cd = ord.courierDetails || {};
+        const codAmt = Number(rd.customerCodAmount || ord.total || 0);
+        const baseCost = Number(rd.baseCost ?? ord.subtotal ?? 0);
+        const baseDel = Number(rd.deliveryFee ?? ord.deliveryCharge ?? 0);
+        const netProfit = ord.status === "Cancelled" ? 0 : Number(rd.resellerProfit || 0);
+        const extraCut = ord.status === "Cancelled" ? 0 : Number(rd.extraCourierFee || cd.extraCourierDeduction || 0);
+        const grossProfit = ord.status === "Cancelled" ? 0 : Number(rd.grossProfit || (netProfit + extraCut));
+        const pDel = Number(rd.pathaoDeliveryFee || cd.pathaoDeliveryFee || baseDel || 0);
+        const pCod = Number(rd.pathaoCodFee || cd.pathaoCodFee || 0);
+        const pTotal = Number(cd.pathaoTotalCharge || (pDel + pCod));
+        const wt = Number(cd.chargedWeightKg || 0.5);
+        return (
+          <div
+            onClick={() => setSelectedOrderModal(null)}
+            style={{ position: "fixed", inset: 0, background: "rgba(15, 23, 42, 0.65)", zIndex: 10000, display: "flex", alignItems: "center", justifyContent: "center", padding: 14, overflowY: "auto" }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{ background: "#fff", width: "100%", maxWidth: 560, borderRadius: 18, padding: 22, boxShadow: "0 25px 60px rgba(0,0,0,0.3)", maxHeight: "90vh", overflowY: "auto" }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", borderBottom: "1px solid #e2e8f0", paddingBottom: 12, marginBottom: 14 }}>
+                <div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <h3 style={{ margin: 0, fontSize: 17, fontWeight: 900, color: "#0f172a" }}>
+                      📦 অর্ডার #{ord.orderNumber}
+                    </h3>
+                    <span style={{ fontSize: 11, fontWeight: 800, padding: "2px 9px", borderRadius: 10, background: ord.status === "Delivered" ? "#dcfce7" : ord.status === "Cancelled" ? "#fee2e2" : "#ede9fe", color: ord.status === "Delivered" ? "#15803d" : ord.status === "Cancelled" ? "#b91c1c" : "#6d28d9" }}>
+                      {ord.status}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 4 }}>
+                    Consignment ID: <b style={{ fontFamily: "monospace", color: "#0f172a" }}>{cd.consignmentId || "—"}</b> • ওজন: <b>{wt} kg</b>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedOrderModal(null)}
+                  style={{ background: "#f1f5f9", border: "none", borderRadius: 8, width: 32, height: 32, fontWeight: 900, cursor: "pointer" }}
+                >
+                  ✕
+                </button>
+              </div>
+
+              {/* Recipient & Product Summary */}
+              <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 12, padding: "12px 14px", marginBottom: 14 }}>
+                <div style={{ fontSize: 11, fontWeight: 800, color: "#64748b", textTransform: "uppercase", marginBottom: 6 }}>
+                  কাস্টমার ও প্রোডাক্ট তথ্য
+                </div>
+                <div style={{ fontSize: 13.5, fontWeight: 800, color: "#0f172a" }}>
+                  {ord.customerName} • <span style={{ color: "#be123c", fontFamily: "monospace" }}>{ord.phone}</span>
+                </div>
+                <div style={{ fontSize: 12, color: "#475569", marginTop: 3 }}>
+                  {ord.address}{ord.district ? `, ${ord.district}` : ""}
+                </div>
+                <div style={{ marginTop: 8, paddingTop: 8, borderTop: "1px dashed #cbd5e1", fontSize: 12, color: "#334155" }}>
+                  {(ord.items || []).map((it, i) => (
+                    <div key={i} style={{ display: "flex", justifyContent: "space-between", marginBottom: 2 }}>
+                      <span>{it.productName} × {it.quantity}</span>
+                      <b>৳{(Number(it.price || 0) * Number(it.quantity || 1)).toLocaleString()}</b>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Pathao-Style Cost of Delivery & Net Profit Breakdown */}
+              <div style={{ border: "1.5px solid #fecdd3", borderRadius: 14, overflow: "hidden" }}>
+                <div style={{ background: "#fff1f2", padding: "10px 14px", borderBottom: "1px solid #fecdd3", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <span style={{ fontSize: 13, fontWeight: 900, color: "#881337" }}>
+                    📊 Cost of Delivery ও লাভের পূর্ণাঙ্গ হিসাব
+                  </span>
+                  <span style={{ fontSize: 11, fontWeight: 800, color: "#be123c" }}>
+                    COD কালেকশন: ৳{codAmt.toLocaleString()}
+                  </span>
+                </div>
+                <div style={{ padding: "12px 16px", display: "flex", flexDirection: "column", gap: 8, fontSize: 13 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between" }}>
+                    <span style={{ color: "#475569" }}>কাস্টমারের কাছ থেকে COD কালেকশন</span>
+                    <strong style={{ color: "#0f172a" }}>৳{codAmt.toLocaleString()}</strong>
+                  </div>
+                  <div style={{ display: "flex", justifyContent: "space-between" }}>
+                    <span style={{ color: "#475569" }}>(-) আপনার প্রোডাক্ট কেনা রেট (Base Cost)</span>
+                    <strong style={{ color: "#475569" }}>-৳{baseCost.toLocaleString()}</strong>
+                  </div>
+                  <div style={{ display: "flex", justifyContent: "space-between" }}>
+                    <span style={{ color: "#475569" }}>(-) ইনভয়েস বেস ডেলিভারি ({ord.district === "Dhaka" ? "ঢাকা" : "ঢাকার বাইরে"})</span>
+                    <strong style={{ color: "#475569" }}>-৳{baseDel.toLocaleString()}</strong>
+                  </div>
+                  <div style={{ display: "flex", justifyContent: "space-between", paddingTop: 6, borderTop: "1px dashed #e2e8f0" }}>
+                    <span style={{ fontWeight: 700, color: "#334155" }}>(=) প্রাথমিক লাভ (Gross Profit)</span>
+                    <strong style={{ color: "#0f172a" }}>৳{grossProfit.toLocaleString()}</strong>
+                  </div>
+
+                  {/* Pathao Actual Courier Box */}
+                  <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 10, padding: "10px 12px", marginTop: 4 }}>
+                    <div style={{ fontSize: 11.5, fontWeight: 800, color: "#be123c", marginBottom: 6 }}>
+                      🐆 Pathao কুরিয়ার আসল চার্জ ব্রেকডাউন:
+                    </div>
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 3 }}>
+                      <span style={{ color: "#64748b" }}>Delivery Fee ({wt} kg)</span>
+                      <span>৳{pDel}</span>
+                    </div>
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 3 }}>
+                      <span style={{ color: "#64748b" }}>Pathao COD Fee (1% on ৳{codAmt})</span>
+                      <span>৳{pCod}</span>
+                    </div>
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, fontWeight: 800, borderTop: "1px solid #e2e8f0", paddingTop: 4, marginTop: 4 }}>
+                      <span>মোট Pathao চার্জ</span>
+                      <span>৳{pTotal}</span>
+                    </div>
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, fontWeight: 800, marginTop: 4, color: extraCut > 0 ? "#dc2626" : "#16a34a" }}>
+                      <span>বেস ডেলিভারি (৳{baseDel}) এর চেয়ে বাড়তি কাটা</span>
+                      <span>{extraCut > 0 ? `-৳${extraCut}` : "৳0 (কাটা হয়নি)"}</span>
+                    </div>
+                  </div>
+
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 10, padding: "10px 14px", marginTop: 4 }}>
+                    <span style={{ fontWeight: 900, color: "#15803d", fontSize: 14 }}>আপনার নিট প্রাপ্য লাভ (Net Profit)</span>
+                    <span style={{ fontWeight: 900, color: "#16a34a", fontSize: 20 }}>৳{netProfit.toLocaleString()}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Payout Request Modal (Order-Selection based so amount is exact and auto-calculated) */}
       {isPayoutModalOpen && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", zIndex: 9999, display: "flex", alignItems: "center", justifyContent: "center", padding: 14 }}>
-          <div style={{ background: "#fff", width: "100%", maxWidth: 440, borderRadius: 16, padding: 22 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 9999, display: "flex", alignItems: "center", justifyContent: "center", padding: 14, overflowY: "auto" }}>
+          <div style={{ background: "#fff", width: "100%", maxWidth: 540, borderRadius: 16, padding: 22, maxHeight: "90vh", overflowY: "auto" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
               <h3 style={{ margin: 0, fontSize: 16, fontWeight: 900, color: "#881337" }}>
-                💸 Request Wallet Payout
+                💸 অর্ডার সিলেক্ট করে ক্যাশআউট আবেদন করুন
               </h3>
               <button type="button" onClick={() => setIsPayoutModalOpen(false)} style={{ background: "none", border: "none", fontSize: 18, cursor: "pointer" }}>✕</button>
             </div>
 
-            <p style={{ margin: "0 0 14px", fontSize: 12.5, color: "#64748b" }}>
-              বর্তমান ওয়ালেট ব্যালেন্স: <strong>৳{walletData.walletBalance || 0}</strong><br />
-              (নূন্যতম ৩০০ টাকা ক্যাশআউট করা যাবে)
+            <p style={{ margin: "0 0 12px", fontSize: 12, color: "#64748b", lineHeight: 1.5 }}>
+              শুধুমাত্র ডেলিভারি সম্পন্ন হওয়া আনপেইড অর্ডারগুলো সিলেক্ট করুন। টাকার পরিমাণ অটোমেটিক হিসাব হবে (নূন্যতম ৳৩০০)।
             </p>
 
             {payoutError && (
@@ -1527,6 +1712,100 @@ export default function ResellerPage() {
             )}
 
             <form onSubmit={handlePayoutSubmit}>
+              {/* Selectable Orders List */}
+              <div style={{ border: "1px solid #e2e8f0", borderRadius: 10, overflow: "hidden", marginBottom: 12 }}>
+                <div style={{ background: "#f8fafc", padding: "8px 12px", borderBottom: "1px solid #e2e8f0", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <span style={{ fontSize: 12, fontWeight: 800, color: "#0f172a" }}>
+                    যোগ্য অর্ডার ({eligiblePayoutOrders.length}টি)
+                  </span>
+                  {eligiblePayoutOrders.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedPayoutOrderIds(
+                          selectedPayoutOrderIds.length === eligiblePayoutOrders.length
+                            ? []
+                            : eligiblePayoutOrders.map((o) => String(o._id))
+                        )
+                      }
+                      style={{ background: "none", border: "none", color: "#be123c", fontSize: 11.5, fontWeight: 800, cursor: "pointer", textDecoration: "underline" }}
+                    >
+                      {selectedPayoutOrderIds.length === eligiblePayoutOrders.length ? "সব বাদ দিন" : "সব সিলেক্ট করুন"}
+                    </button>
+                  )}
+                </div>
+                <div style={{ maxHeight: 220, overflowY: "auto" }}>
+                  {eligiblePayoutOrders.length === 0 ? (
+                    <div style={{ padding: 18, textAlign: "center", fontSize: 12, color: "#64748b" }}>
+                      এখন কোনো ডেলিভারি সম্পন্ন আনপেইড অর্ডার বাকি নেই।
+                    </div>
+                  ) : (
+                    eligiblePayoutOrders.map((ord) => {
+                      const rd = ord.resellerDetails || {};
+                      const checked = selectedPayoutOrderIds.includes(String(ord._id));
+                      const extraCut = Number(rd.extraCourierFee || 0);
+                      return (
+                        <label
+                          key={ord._id}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: 10,
+                            padding: "9px 12px",
+                            borderBottom: "1px solid #f1f5f9",
+                            background: checked ? "#fff1f2" : "#fff",
+                            cursor: "pointer",
+                          }}
+                        >
+                          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) => {
+                                const idStr = String(ord._id);
+                                setSelectedPayoutOrderIds((prev) =>
+                                  e.target.checked ? [...prev, idStr] : prev.filter((x) => x !== idStr)
+                                );
+                              }}
+                            />
+                            <div>
+                              <div style={{ fontSize: 12.5, fontWeight: 800, color: "#0284c7" }}>
+                                {ord.orderNumber} <span style={{ color: "#334155", fontWeight: 600 }}>• {ord.customerName}</span>
+                              </div>
+                              <div style={{ fontSize: 10.5, color: "#64748b" }}>
+                                COD: ৳{rd.customerCodAmount || ord.total}
+                                {extraCut > 0 ? ` • বাড়তি কুরিয়ার কাটা: -৳${extraCut}` : ""}
+                              </div>
+                            </div>
+                          </div>
+                          <div style={{ textAlign: "right", fontWeight: 900, color: "#16a34a", fontSize: 13 }}>
+                            ৳{rd.resellerProfit || 0}
+                          </div>
+                        </label>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+
+              {/* Auto-Calculated Non-Editable Payout Total */}
+              <div style={{ background: "#f0fdf4", border: "1.5px solid #86efac", borderRadius: 10, padding: "10px 14px", marginBottom: 12, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div>
+                  <div style={{ fontSize: 11.5, fontWeight: 800, color: "#15803d" }}>
+                    নির্বাচিত {selectedPayoutOrderIds.length}টি অর্ডারের মোট পে-আউট (অটো হিসাব)
+                  </div>
+                  {selectedPayoutTotal > 0 && selectedPayoutTotal < 300 && (
+                    <div style={{ fontSize: 10.5, color: "#dc2626", fontWeight: 700 }}>
+                      নূন্যতম ৳৩০০ হলে আবেদন করতে পারবেন
+                    </div>
+                  )}
+                </div>
+                <div style={{ fontSize: 22, fontWeight: 900, color: "#16a34a" }}>
+                  ৳{selectedPayoutTotal.toLocaleString()}
+                </div>
+              </div>
+
               <div style={{ marginBottom: 12 }}>
                 <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#334155", marginBottom: 4 }}>
                   পেমেন্ট মেথড
@@ -1541,21 +1820,6 @@ export default function ResellerPage() {
                   <option value="Rocket">Rocket (রকেট)</option>
                   <option value="Bank">Bank Account (ব্যাংক অ্যাকাউন্ট)</option>
                 </select>
-              </div>
-
-              <div style={{ marginBottom: 12 }}>
-                <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#334155", marginBottom: 4 }}>
-                  টাকার পরিমাণ (Tk) *
-                </label>
-                <input
-                  type="number"
-                  required
-                  placeholder="যেমন: 500"
-                  max={walletData.walletBalance || 0}
-                  value={payoutForm.amount}
-                  onChange={(e) => setPayoutForm({ ...payoutForm, amount: e.target.value })}
-                  style={{ width: "100%", padding: "9px 12px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: 13, boxSizing: "border-box" }}
-                />
               </div>
 
               <div style={{ marginBottom: 16 }}>
@@ -1582,18 +1846,18 @@ export default function ResellerPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={submittingPayout}
+                  disabled={submittingPayout || selectedPayoutOrderIds.length === 0 || selectedPayoutTotal < 300}
                   style={{
-                    background: "#be123c",
+                    background: selectedPayoutOrderIds.length === 0 || selectedPayoutTotal < 300 ? "#94a3b8" : "#be123c",
                     color: "#fff",
                     border: "none",
                     padding: "8px 18px",
                     borderRadius: 8,
                     fontWeight: 800,
-                    cursor: submittingPayout ? "not-allowed" : "pointer",
+                    cursor: submittingPayout || selectedPayoutOrderIds.length === 0 || selectedPayoutTotal < 300 ? "not-allowed" : "pointer",
                   }}
                 >
-                  {submittingPayout ? "Submitting..." : "✓ Submit Request"}
+                  {submittingPayout ? "Submitting..." : `✓ আবেদন করুন (৳${selectedPayoutTotal})`}
                 </button>
               </div>
             </form>

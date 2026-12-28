@@ -59,11 +59,11 @@ export async function POST(req) {
   const rollback = async () => {
     for (const r of reserved) {
       await Product.updateOne({ _id: r.id }, { $inc: { stockQuantity: r.qty } }).catch(
-        () => {}
+        () => { }
       );
     }
     if (doneAllocations.length > 0) {
-      await releaseAllocations(doneAllocations).catch(() => {});
+      await releaseAllocations(doneAllocations).catch(() => { });
     }
   };
 
@@ -414,9 +414,9 @@ export async function POST(req) {
     // For reseller/wholesale portals (which may pass 80/130/150), ensure at least baseCharge so free delivery (0) cannot apply unless Admin explicitly overrides
     const b2bSubmittedDelivery =
       !isRetailCustomerOrder &&
-      body.deliveryCharge !== undefined &&
-      body.deliveryCharge !== null &&
-      !isNaN(Number(body.deliveryCharge))
+        body.deliveryCharge !== undefined &&
+        body.deliveryCharge !== null &&
+        !isNaN(Number(body.deliveryCharge))
         ? Math.max(baseCharge, Number(body.deliveryCharge))
         : null;
 
@@ -460,8 +460,18 @@ export async function POST(req) {
     const customerCodAmount = orderType === "reseller"
       ? Math.max(subtotal + deliveryCharge, Number(body.customerCodAmount || body.codAmount || total))
       : total;
-    const resellerProfit = orderType === "reseller"
+    const grossResellerProfit = orderType === "reseller"
       ? Math.max(0, customerCodAmount - subtotal - deliveryCharge)
+      : 0;
+    const estPathaoCodFee = orderType === "reseller" && customerCodAmount > 0
+      ? Math.round(customerCodAmount * 0.01)
+      : 0;
+    const estPathaoTotal = orderType === "reseller" ? deliveryCharge + estPathaoCodFee : 0;
+    const estExtraCourierFee = orderType === "reseller" && estPathaoTotal > deliveryCharge
+      ? Math.round(estPathaoTotal - deliveryCharge)
+      : 0;
+    const resellerProfit = orderType === "reseller"
+      ? Math.max(0, grossResellerProfit - estExtraCourierFee)
       : 0;
 
     // ---- orderNumber, collision হলে ৩ বার retry ----
@@ -501,6 +511,14 @@ export async function POST(req) {
           flagReason,
           pendingOrdersCount: recentOrdersCount,
           orderType,
+          courierDetails: orderType === "reseller" ? {
+            courierName: "Pathao",
+            chargedWeightKg: 0.5,
+            pathaoDeliveryFee: deliveryCharge,
+            pathaoCodFee: estPathaoCodFee,
+            pathaoTotalCharge: estPathaoTotal,
+            extraCourierDeduction: estExtraCourierFee,
+          } : undefined,
           resellerDetails: orderType === "reseller" ? {
             resellerUid: resellerUid || resellerCustomerDoc?.firebaseUid || "",
             resellerEmail: resellerEmail || resellerCustomerDoc?.email || "",
@@ -510,6 +528,10 @@ export async function POST(req) {
             customerCodAmount,
             baseCost: subtotal,
             deliveryFee: deliveryCharge,
+            grossProfit: grossResellerProfit,
+            extraCourierFee: estExtraCourierFee,
+            pathaoDeliveryFee: deliveryCharge,
+            pathaoCodFee: estPathaoCodFee,
             resellerProfit,
             settledToWallet: false,
           } : undefined,
@@ -556,7 +578,7 @@ export async function POST(req) {
                 console.error("Async email dispatch error:", err?.message)
               );
             })
-            .catch(() => {});
+            .catch(() => { });
         }
 
         break;

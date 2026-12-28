@@ -226,27 +226,31 @@ export async function downloadPayoutReceiptPdf(payout, orders = [], customer = n
   y += 4;
 
   if (validOrders.length > 0) {
-    // Table Header (detailed Pathao Delivery + 1% COD + Extra Fee breakdown)
+    // Table Header (detailed Order-by-Order Pathao Delivery + 1% COD + Extra Fee breakdown)
     doc.setFillColor(15, 23, 42);
     doc.rect(14, y, 182, 7.5, "F");
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(7.2);
+    doc.setFontSize(7.1);
     doc.setTextColor(255, 255, 255);
     doc.text("#", 16, y + 5.1);
-    doc.text("Order & Date", 22, y + 5.1);
-    doc.text("Customer", 58, y + 5.1);
-    doc.text("COD", 96, y + 5.1, { align: "right" });
-    doc.text("Cost+BaseDel", 123, y + 5.1, { align: "right" });
-    doc.text("Pathao (Del+COD)", 157, y + 5.1, { align: "right" });
-    doc.text("Extra(-)", 173, y + 5.1, { align: "right" });
-    doc.text("Net Profit", 194, y + 5.1, { align: "right" });
+    doc.text("Order ID & Consignment", 22, y + 5.1);
+    doc.text("COD", 88, y + 5.1, { align: "right" });
+    doc.text("Buy+BaseDel", 116, y + 5.1, { align: "right" });
+    doc.text("Pathao (Del+1%COD)", 153, y + 5.1, { align: "right" });
+    doc.text("Extra(-)", 172, y + 5.1, { align: "right" });
+    doc.text("Net Paid", 194, y + 5.1, { align: "right" });
     y += 7.5;
 
+    let sumCod = 0;
+    let sumBaseCost = 0;
+    let sumBaseDel = 0;
+    let sumPathao = 0;
     let sumProfit = 0;
     let sumExtraFee = 0;
     let sumGross = 0;
+
     validOrders.forEach((ord, idx) => {
-      if (y > 250) {
+      if (y > 246) {
         doc.addPage();
         y = 18;
       }
@@ -262,12 +266,18 @@ export async function downloadPayoutReceiptPdf(payout, orders = [], customer = n
       const extraFee = Number(ord.extraCourierFee ?? rd.extraCourierFee ?? cd.extraCourierDeduction ?? 0);
       const profit = Number(ord.resellerProfit ?? rd.resellerProfit ?? 0);
       const gross = Number(ord.grossProfit ?? rd.grossProfit ?? (profit + extraFee));
+      const wt = Number(ord.chargedWeightKg ?? cd.chargedWeightKg ?? 0);
+      const cid = ord.consignmentId || cd.consignmentId || cd.trackingCode || "";
 
+      sumCod += cod;
+      sumBaseCost += baseCost;
+      sumBaseDel += delFee;
+      sumPathao += pTotal;
       sumProfit += profit;
       sumExtraFee += extraFee;
       sumGross += gross;
 
-      const rowH = 9.5;
+      const rowH = 12;
       const rowFill = idx % 2 === 0 ? [255, 255, 255] : [248, 250, 252];
       doc.setFillColor(...rowFill);
       doc.rect(14, y, 182, rowH, "F");
@@ -275,63 +285,81 @@ export async function downloadPayoutReceiptPdf(payout, orders = [], customer = n
       doc.line(14, y + rowH, 196, y + rowH);
 
       doc.setFont("helvetica", "normal");
-      doc.setFontSize(7.5);
+      doc.setFontSize(7.4);
       doc.setTextColor(...darkNavy);
-      doc.text(String(idx + 1), 16, y + 4.5);
+      doc.text(String(idx + 1), 16, y + 4.8);
 
       doc.setFont("helvetica", "bold");
       doc.setTextColor(2, 132, 199);
-      doc.text(String(ord.orderNumber || ""), 22, y + 4.3);
+      doc.text(String(ord.orderNumber || ""), 22, y + 4.5);
+
       doc.setFont("helvetica", "normal");
-      doc.setFontSize(6.8);
+      doc.setFontSize(6.5);
       doc.setTextColor(...muted);
-      doc.text(new Date(ord.createdAt || Date.now()).toLocaleDateString("en-GB"), 22, y + 7.9);
+      const metaLine = `${new Date(ord.createdAt || Date.now()).toLocaleDateString("en-GB")}${cid ? ` | ${cid}` : ""}${wt > 0.5 ? ` | ${wt}kg` : ""}`;
+      doc.text(metaLine.slice(0, 38), 22, y + 8.1);
 
-      doc.setFontSize(7.5);
-      doc.setTextColor(...darkNavy);
-      drawSmartText(doc, ord.customerName || "Customer", 58, y + 5.5, {
-        fontSizePt: 7.5,
-        maxWidthMm: 26,
-        color: darkNavy,
-      });
-
-      doc.text(`${cod}`, 96, y + 5.5, { align: "right" });
-      doc.setTextColor(...muted);
-      doc.text(`${baseCost}+${delFee}`, 123, y + 5.5, { align: "right" });
-
-      if (pTotal > 0) {
-        doc.setFontSize(7);
-        doc.text(`${pDel}+${pCod}=${pTotal}`, 157, y + 5.5, { align: "right" });
-      } else {
-        doc.text("Standard", 157, y + 5.5, { align: "right" });
+      if (extraFee > 0) {
+        doc.setTextColor(...primaryRose);
+        doc.setFontSize(6.3);
+        doc.text(
+          `Reason: Pathao ${pDel}+${pCod}(COD)=${pTotal}Tk vs Base ${delFee}Tk (Cut -${extraFee}Tk from Gross ${gross}Tk)`,
+          22,
+          y + 11.0
+        );
       }
 
       doc.setFontSize(7.5);
-      doc.setTextColor(...(extraFee > 0 ? primaryRose : muted));
-      doc.text(extraFee > 0 ? `-${extraFee}` : "0", 173, y + 5.5, { align: "right" });
+      doc.setTextColor(...darkNavy);
+      doc.text(`${cod}`, 88, y + 5.2, { align: "right" });
+
+      doc.setTextColor(...muted);
+      doc.text(`${baseCost}+${delFee}`, 116, y + 5.2, { align: "right" });
+
+      if (pTotal > 0) {
+        doc.setFontSize(7.1);
+        doc.text(`${pDel}+${pCod}=${pTotal}`, 153, y + 5.2, { align: "right" });
+      } else {
+        doc.text("Standard", 153, y + 5.2, { align: "right" });
+      }
 
       doc.setFont("helvetica", "bold");
+      doc.setFontSize(7.5);
+      doc.setTextColor(...(extraFee > 0 ? primaryRose : muted));
+      doc.text(extraFee > 0 ? `-${extraFee}` : "0", 172, y + 5.2, { align: "right" });
+
       doc.setTextColor(...emerald);
-      doc.text(`${profit} Tk`, 194, y + 5.5, { align: "right" });
+      doc.text(`${profit} Tk`, 194, y + 5.2, { align: "right" });
 
       y += rowH;
     });
 
-    // Summary row
+    // Summary Box
     doc.setFillColor(...blushBg);
-    doc.rect(14, y, 182, 10, "F");
+    doc.rect(14, y, 182, 13, "F");
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(7.8);
+    doc.setFontSize(7.4);
+    doc.setTextColor(...darkNavy);
+    doc.text(
+      `Totals -> COD: ${sumCod.toLocaleString()} Tk | Buy: ${sumBaseCost.toLocaleString()} Tk | BaseDel: ${sumBaseDel.toLocaleString()} Tk | Pathao: ${sumPathao.toLocaleString()} Tk`,
+      17,
+      y + 4.8
+    );
+    doc.setFontSize(7.5);
     doc.setTextColor(...muted);
     if (sumExtraFee > 0) {
-      doc.text(`Gross: ${sumGross.toLocaleString()} Tk   |   Extra Courier Cut: -${sumExtraFee.toLocaleString()} Tk`, 18, y + 6.4);
+      doc.text(
+        `Gross Profit: ${sumGross.toLocaleString()} Tk   |   Extra Courier Cut (COD 1% / Weight): -${sumExtraFee.toLocaleString()} Tk`,
+        17,
+        y + 9.8
+      );
     }
-    doc.setFontSize(8.5);
+    doc.setFontSize(8.8);
     doc.setTextColor(...primaryRose);
-    doc.text("Net Paid:", 168, y + 6.4, { align: "right" });
+    doc.text("Net Paid:", 169, y + 9.8, { align: "right" });
     doc.setTextColor(...emerald);
-    doc.text(`${sumProfit.toLocaleString()} Tk`, 194, y + 6.4, { align: "right" });
-    y += 14;
+    doc.text(`${sumProfit.toLocaleString()} Tk`, 194, y + 9.8, { align: "right" });
+    y += 16;
   } else if (fallbackNumbers.length > 0) {
     doc.setFillColor(248, 250, 252);
     doc.setDrawColor(...borderLine);

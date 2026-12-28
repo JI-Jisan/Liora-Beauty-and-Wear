@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/db";
 import { Order, Product, Customer, ResellerLedger } from "@/lib/models";
+import { autoEnsureResellerCourierFee } from "@/lib/courierFeeHelper";
 
 export async function GET(req, { params }) {
   try {
@@ -177,6 +178,7 @@ export async function PUT(req, { params }) {
       // অটোমেটিক রিসেলার প্রফিট সেটেলমেন্ট যখন পার্সেল ডেলিভারি সম্পন্ন হয়
       const isDelivered = ["delivered", "Delivered", "Completed", "completed"].includes(String(status).trim());
       if (isDelivered && order.orderType === "reseller") {
+        await autoEnsureResellerCourierFee(order, { save: false });
         const profit = Number(order.resellerDetails?.resellerProfit) || 0;
         if (profit > 0 && !order.resellerDetails?.settledToWallet) {
           const resEmail = (order.resellerDetails?.resellerEmail || "").toLowerCase().trim();

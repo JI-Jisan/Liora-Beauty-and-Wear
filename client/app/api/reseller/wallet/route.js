@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/db";
 import { Customer, Order, ResellerLedger } from "@/lib/models";
 import { getUserFromRequest } from "@/lib/firebaseAdmin";
+import { autoEnsureResellerCourierFee } from "@/lib/courierFeeHelper";
 
 export const runtime = "nodejs";
 
@@ -32,7 +33,7 @@ export async function GET(req) {
 
     const cleanEmail = (customer.email || user.email || "").toLowerCase().trim();
 
-    const [rawOrders, ledger] = await Promise.all([
+    const [rawOrderDocs, ledger] = await Promise.all([
       Order.find({
         $or: [
           { "resellerDetails.resellerUid": user.uid },
@@ -43,8 +44,7 @@ export async function GET(req) {
         isDeleted: { $ne: true },
       })
         .sort({ createdAt: -1 })
-        .limit(250)
-        .lean(),
+        .limit(250),
       ResellerLedger.find({
         isDeleted: { $ne: true },
         $or: [
@@ -56,6 +56,23 @@ export async function GET(req) {
         .limit(100)
         .lean(),
     ]);
+
+    // Auto-reconcile Pathao 1% COD fee on any unpaid orders missing courier fee breakdown
+    for (const doc of rawOrderDocs) {
+      await autoEnsureResellerCourierFee(doc, { save: true });
+    }
+    const rawOrders = rawOrderDocs.map((d) => d.toObject());
+    // Re-read customer walletBalance in case reconciliation adjusted wallet
+    customer = await Customer.findById(customer._id);
+
+    const lockedOrderIdSet = new Set();
+    for (const lg of ledger) {
+      if (lg.type === "payout_withdrawal" && lg.status === "pending" && Array.isArray(lg.paidOrderIds)) {
+        for (const oid of lg.paidOrderIds) {
+          lockedOrderIdSet.add(String(oid));
+        }
+      }
+    }
 
     let pendingProfit = 0;
     let totalEarned = 0;
@@ -94,6 +111,16 @@ export async function GET(req) {
 
       const formatted = {
         ...ord,
+        courierDetails: {
+          ...cd,
+          consignmentId: cd.consignmentId || cd.trackingCode || "",
+          courierStatus: cd.courierStatus || "",
+          chargedWeightKg: Number(cd.chargedWeightKg || 0.5),
+          pathaoDeliveryFee,
+          pathaoCodFee,
+          pathaoTotalCharge,
+          extraCourierDeduction: extraCourierFee,
+        },
         resellerDetails: {
           ...rd,
           customerCodAmount: Number(rd.customerCodAmount || ord.total || 0),
@@ -106,6 +133,7 @@ export async function GET(req) {
           grossProfit,
           resellerProfit: p,
           payoutStatus,
+          isPendingWithdrawal: lockedOrderIdSet.has(String(ord._id)),
           payoutReceiptNumber: rd.payoutReceiptNumber || "",
           paidAt: rd.paidAt || null,
         },
@@ -165,6 +193,7 @@ export async function GET(req) {
       totalPaid,
       paidCount,
       pendingWithdrawalAmount,
+      lockedOrderIds: Array.from(lockedOrderIdSet),
       orders,
       payoutInvoices,
       ledger,
@@ -193,13 +222,92 @@ export async function POST(req) {
     }
 
     const body = await req.json();
-    const amount = Number(body.amount);
+    const orderIds = Array.isArray(body.orderIds) ? body.orderIds.map(String).filter(Boolean) : [];
     const payoutMethod = String(body.payoutMethod || "bKash").trim();
     const payoutAccount = String(body.payoutAccount || "").trim();
     const note = String(body.note || "").trim();
 
-    if (!amount || isNaN(amount) || amount < 300) {
-      return NextResponse.json({ message: "নূন্যতম ৩০০ টাকা ক্যাশআউট রিকোয়েস্ট করতে হবে" }, { status: 400 });
+    if (orderIds.length === 0) {
+      return NextResponse.json(
+        { message: "ক্যাশআউট করার জন্য কমপক্ষে ১টি ডেলিভারি হওয়া অর্ডার সিলেক্ট করুন" },
+        { status: 400 }
+      );
+    }
+
+    if (!payoutAccount || payoutAccount.length < 11) {
+      return NextResponse.json({ message: "সঠিক বিকাশ/নগদ/রকেট মোবাইল নম্বর দিন" }, { status: 400 });
+    }
+
+    const cleanEmail = (customer.email || user.email || "").toLowerCase().trim();
+
+    // Verify selected orders belong to this reseller, are Delivered/settled, not already invoiced, and not locked in another pending payout
+    const existingPendingLedgers = await ResellerLedger.find({
+      type: "payout_withdrawal",
+      status: "pending",
+      isDeleted: { $ne: true },
+      $or: [{ resellerUid: user.uid }, { resellerEmail: cleanEmail }],
+    })
+      .select("paidOrderIds")
+      .lean();
+
+    const lockedIds = new Set();
+    for (const lg of existingPendingLedgers) {
+      for (const oid of lg.paidOrderIds || []) {
+        lockedIds.add(String(oid));
+      }
+    }
+
+    const selectedOrderDocs = await Order.find({
+      _id: { $in: orderIds },
+      orderType: "reseller",
+      isDeleted: { $ne: true },
+      $or: [
+        { "resellerDetails.resellerUid": user.uid },
+        { "resellerDetails.resellerEmail": cleanEmail },
+        { customerEmail: cleanEmail },
+      ],
+    });
+
+    if (selectedOrderDocs.length === 0) {
+      return NextResponse.json({ message: "নির্বাচিত অর্ডারগুলো পাওয়া যায়নি" }, { status: 400 });
+    }
+
+    let computedAmount = 0;
+    const verifiedIds = [];
+    const verifiedNumbers = [];
+
+    for (const ord of selectedOrderDocs) {
+      if (ord.status === "Cancelled") {
+        return NextResponse.json({ message: `বাতিল অর্ডার #${ord.orderNumber} সিলেক্ট করা যাবে না` }, { status: 400 });
+      }
+      if (ord.resellerDetails?.payoutStatus === "invoiced" || ord.resellerDetails?.payoutInvoiceId) {
+        return NextResponse.json({ message: `অর্ডার #${ord.orderNumber} ইতিমধ্যে পরিশোধ করা হয়েছে` }, { status: 400 });
+      }
+      if (lockedIds.has(String(ord._id))) {
+        return NextResponse.json({ message: `অর্ডার #${ord.orderNumber} এর পেমেন্ট আবেদন ইতিমধ্যে প্রসেসিংয়ে আছে` }, { status: 400 });
+      }
+      const isSettled = Boolean(ord.resellerDetails?.settledToWallet) || ord.status === "Delivered";
+      if (!isSettled) {
+        return NextResponse.json({ message: `অর্ডার #${ord.orderNumber} এখনো ডেলিভারি হয়নি` }, { status: 400 });
+      }
+
+      await autoEnsureResellerCourierFee(ord, { save: true });
+      const netProfit = Math.max(0, Number(ord.resellerDetails?.resellerProfit || 0));
+      if (netProfit > 0) {
+        computedAmount += netProfit;
+        verifiedIds.push(ord._id);
+        verifiedNumbers.push(ord.orderNumber || String(ord._id).slice(-6));
+      }
+    }
+
+    customer = await Customer.findById(customer._id);
+    const amount = Math.round(computedAmount);
+
+    if (!amount || amount < 300) {
+      return NextResponse.json(
+        { message: `নির্বাচিত অর্ডারগুলোর নিট প্রাপ্য ৳${amount} — নূন্যতম ৩০০ টাকা হলে ক্যাশআউট আবেদন করা যাবে` },
+        { status: 400 }
+      );
     }
 
     if ((customer.walletBalance || 0) < amount) {
@@ -209,30 +317,33 @@ export async function POST(req) {
       );
     }
 
-    if (!payoutAccount || payoutAccount.length < 11) {
-      return NextResponse.json({ message: "সঠিক বিকাশ/নগদ/রকেট মোবাইল নম্বর দিন" }, { status: 400 });
-    }
-
-    // Deduct from balance
+    // Deduct from balance and move selected orders to 'preparing' (locked in pending request)
     customer.walletBalance = Math.max(0, (customer.walletBalance || 0) - amount);
     await customer.save();
 
-    // Create pending ledger entry
+    await Order.updateMany(
+      { _id: { $in: verifiedIds }, "resellerDetails.payoutStatus": { $ne: "invoiced" } },
+      { $set: { "resellerDetails.payoutStatus": "preparing" } }
+    );
+
     const ledgerEntry = await ResellerLedger.create({
       resellerUid: user.uid,
-      resellerEmail: (customer.email || user.email || "").toLowerCase().trim(),
+      resellerEmail: cleanEmail,
       type: "payout_withdrawal",
       amount: -amount,
       balanceAfter: customer.walletBalance,
       status: "pending",
       payoutMethod,
       payoutAccount,
-      note: note || `Payout request via ${payoutMethod} to ${payoutAccount}`,
+      paidOrderIds: verifiedIds,
+      paidOrderNumbers: verifiedNumbers,
+      ordersCount: verifiedIds.length,
+      note: note || `${verifiedIds.length}টি অর্ডারের (${verifiedNumbers.join(", ")}) জন্য ${payoutMethod}: ${payoutAccount}-এ ক্যাশআউট আবেদন`,
     });
 
     return NextResponse.json({
       success: true,
-      message: `৳${amount} এর ক্যাশআউট রিকোয়েস্ট সফলভাবে গৃহীত হয়েছে! অ্যাডমিন অনুমোদনের পর টাকা পাঠানো হবে।`,
+      message: `৳${amount} (${verifiedIds.length}টি অর্ডার: ${verifiedNumbers.join(", ")}) এর ক্যাশআউট রিকোয়েস্ট সফলভাবে গৃহীত হয়েছে!`,
       walletBalance: customer.walletBalance,
       ledgerEntry,
     });

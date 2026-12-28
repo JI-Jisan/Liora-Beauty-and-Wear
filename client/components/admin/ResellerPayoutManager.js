@@ -104,7 +104,8 @@ export default function ResellerPayoutManager({ onDirectPayTrigger, initialUserT
   const [copiedId, setCopiedId] = useState("");
   const receiptRef = useRef(null);
 
-  // Pathao Weight/Fee Manual Adjustment Modal
+  // Pathao Weight/Fee Manual Adjustment Modal & Order Fee Breakdown Modal
+  const [orderFeeViewModal, setOrderFeeViewModal] = useState(null);
   const [feeEditOrder, setFeeEditOrder] = useState(null);
   const [feeEditForm, setFeeEditForm] = useState({
     chargedWeightKg: "0.5",
@@ -739,7 +740,14 @@ export default function ResellerPayoutManager({ onDirectPayTrigger, initialUserT
                           {ord.consignmentId || "—"}
                         </td>
                         <td style={{ padding: "10px 12px", fontWeight: 800, color: "#0284c7" }}>
-                          {ord.orderNumber}
+                          <button
+                            type="button"
+                            onClick={() => setOrderFeeViewModal(ord)}
+                            style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "#0284c7", fontWeight: 800, textDecoration: "underline", textAlign: "left" }}
+                            title="Pathao কুরিয়ার ও প্রফিট ব্রেকডাউন দেখুন"
+                          >
+                            {ord.orderNumber}
+                          </button>
                         </td>
                         <td style={{ padding: "10px 12px" }}>
                           <button
@@ -1159,7 +1167,14 @@ export default function ResellerPayoutManager({ onDirectPayTrigger, initialUserT
                                   {new Date(ord.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
                                 </td>
                                 <td style={{ padding: "10px 12px" }}>
-                                  <div style={{ fontWeight: 800, color: "#0284c7" }}>{ord.orderNumber}</div>
+                                  <button
+                                    type="button"
+                                    onClick={() => setOrderFeeViewModal(ord)}
+                                    style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontWeight: 800, color: "#0284c7", textDecoration: "underline", textAlign: "left" }}
+                                    title="ক্লিক করে COD, ডেলিভারি ও 1% COD ফি বিস্তারিত দেখুন"
+                                  >
+                                    {ord.orderNumber} 🔍
+                                  </button>
                                   {ord.consignmentId && (
                                     <div style={{ fontSize: 10.5, color: "#64748b", fontFamily: "monospace" }}>
                                       {ord.consignmentId}
@@ -1917,6 +1932,105 @@ export default function ResellerPayoutManager({ onDirectPayTrigger, initialUserT
           </div>
         </div>
       )}
+
+      {/* MODAL: PATHAO-STYLE ORDER FEE BREAKDOWN */}
+      {orderFeeViewModal && (() => {
+        const ord = orderFeeViewModal;
+        const pDel = Number(ord.pathaoDeliveryFee || ord.deliveryFee || 0);
+        const pCod = Number(ord.pathaoCodFee || 0);
+        const pTotal = Number(ord.pathaoTotalCharge || (pDel + pCod));
+        const extraCut = Number(ord.extraCourierFee || 0);
+        const gross = Number(ord.grossProfit || (Number(ord.resellerProfit || 0) + extraCut));
+        return (
+          <div
+            onClick={() => setOrderFeeViewModal(null)}
+            style={{ position: "fixed", inset: 0, background: "rgba(15, 23, 42, 0.65)", zIndex: 10000, display: "flex", alignItems: "center", justifyContent: "center", padding: 14, overflowY: "auto" }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{ background: "#fff", width: "100%", maxWidth: 540, borderRadius: 16, padding: 22, boxShadow: "0 25px 60px rgba(0,0,0,0.3)", maxHeight: "90vh", overflowY: "auto" }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", borderBottom: "1px solid #e2e8f0", paddingBottom: 12, marginBottom: 14 }}>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: 16.5, fontWeight: 900, color: "#0f172a" }}>
+                    📦 Order #{ord.orderNumber} — Fee & Profit Breakdown
+                  </h3>
+                  <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 3 }}>
+                    Consignment: <b style={{ fontFamily: "monospace" }}>{ord.consignmentId || "—"}</b> • Weight: <b>{ord.chargedWeightKg || 0.5} kg</b> • কাস্টমার: <b>{ord.customerName}</b>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setOrderFeeViewModal(null)}
+                  style={{ background: "#f1f5f9", border: "none", borderRadius: 8, width: 30, height: 30, cursor: "pointer", fontWeight: 800 }}
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div style={{ display: "flex", flexDirection: "column", gap: 8, fontSize: 13 }}>
+                <div style={{ display: "flex", justifyContent: "space-between" }}>
+                  <span style={{ color: "#475569" }}>কাস্টমার COD কালেকশন</span>
+                  <strong>৳{Number(ord.customerCodAmount || 0).toLocaleString()}</strong>
+                </div>
+                <div style={{ display: "flex", justifyContent: "space-between" }}>
+                  <span style={{ color: "#475569" }}>(-) রিসেলার কেনা রেট (Base Cost)</span>
+                  <strong>-৳{Number(ord.baseCost || 0).toLocaleString()}</strong>
+                </div>
+                <div style={{ display: "flex", justifyContent: "space-between" }}>
+                  <span style={{ color: "#475569" }}>(-) বেস ডেলিভারি ({ord.district || "Standard"})</span>
+                  <strong>-৳{Number(ord.deliveryFee || 0).toLocaleString()}</strong>
+                </div>
+                <div style={{ display: "flex", justifyContent: "space-between", paddingTop: 6, borderTop: "1px dashed #e2e8f0" }}>
+                  <span style={{ fontWeight: 700 }}>প্রাথমিক লাভ (Gross Profit)</span>
+                  <strong>৳{gross.toLocaleString()}</strong>
+                </div>
+
+                <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 10, padding: "10px 12px" }}>
+                  <div style={{ fontSize: 11.5, fontWeight: 800, color: "#be123c", marginBottom: 5 }}>
+                    🐆 Pathao চার্জ বিস্তারিত:
+                  </div>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
+                    <span>Pathao ডেলিভারি ফি ({ord.chargedWeightKg || 0.5} kg)</span>
+                    <span>৳{pDel}</span>
+                  </div>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginTop: 3 }}>
+                    <span>Pathao 1% COD ফি</span>
+                    <span>৳{pCod}</span>
+                  </div>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, fontWeight: 800, borderTop: "1px solid #e2e8f0", paddingTop: 4, marginTop: 4 }}>
+                    <span>মোট Pathao চার্জ</span>
+                    <span>৳{pTotal}</span>
+                  </div>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, fontWeight: 800, marginTop: 4, color: extraCut > 0 ? "#dc2626" : "#16a34a" }}>
+                    <span>বাড়তি কাটা (বেস ৳{ord.deliveryFee || 0} এর উপরে)</span>
+                    <span>{extraCut > 0 ? `-৳${extraCut}` : "৳0"}</span>
+                  </div>
+                </div>
+
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 10, padding: "10px 14px" }}>
+                  <span style={{ fontWeight: 900, color: "#15803d" }}>নিট Payable প্রফিট</span>
+                  <span style={{ fontWeight: 900, color: "#16a34a", fontSize: 19 }}>৳{Number(ord.resellerProfit || 0).toLocaleString()}</span>
+                </div>
+
+                <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 6 }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = ord;
+                      setOrderFeeViewModal(null);
+                      openFeeEditModal(target);
+                    }}
+                    style={{ background: "#be123c", color: "#fff", border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 12, fontWeight: 800, cursor: "pointer" }}
+                  >
+                    ✏️ চার্জ ও ওজন এডিট করুন
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* MODAL: PATHAO FEE / WEIGHT ADJUSTMENT */}
       {feeEditOrder && (

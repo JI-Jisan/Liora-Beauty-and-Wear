@@ -54,7 +54,7 @@ export async function applyCourierFeeToOrder(
   ) {
     codFee = round2(Number(pathaoTotalCharge) - delFee);
   } else if (delFee > 0 && codCollected > 0) {
-    codFee = round2(codCollected * (codPct / 100));
+    codFee = Math.round(codCollected * (codPct / 100));
   } else {
     codFee = Math.max(0, round2(order.courierDetails.pathaoCodFee ?? 0));
   }
@@ -66,7 +66,7 @@ export async function applyCourierFeeToOrder(
 
   const extraCourierDeduction =
     baseDeliveryFee > 0 && totalCharge > baseDeliveryFee
-      ? round2(totalCharge - baseDeliveryFee)
+      ? Math.round(totalCharge - baseDeliveryFee)
       : 0;
 
   if (chargedWeightKg !== undefined && chargedWeightKg !== null && Number(chargedWeightKg) > 0) {
@@ -140,4 +140,40 @@ export async function applyCourierFeeToOrder(
     baseDeliveryFee,
     extraCourierDeduction,
   };
+}
+
+/**
+ * Automatically ensures a Reseller order has at least its base Pathao delivery + 1% COD fee
+ * computed and excess deducted from Reseller profit & wallet (if already settled).
+ * Leaves orders that already have recorded Pathao fees or completed payout invoices untouched.
+ */
+export async function autoEnsureResellerCourierFee(order, { save = true } = {}) {
+  if (!order || order.orderType !== "reseller" || order.status === "Cancelled") return null;
+  if (order.resellerDetails?.payoutInvoiceId || order.resellerDetails?.payoutStatus === "invoiced") {
+    return null;
+  }
+
+  const cd = order.courierDetails || {};
+  const rd = order.resellerDetails || {};
+  const hasRecordedFee =
+    Number(cd.pathaoDeliveryFee || 0) > 0 ||
+    Number(cd.pathaoCodFee || 0) > 0 ||
+    Number(cd.pathaoTotalCharge || 0) > 0;
+
+  if (hasRecordedFee) return null;
+
+  const codAmt = Number(rd.customerCodAmount || order.total || 0);
+  if (codAmt <= 0) return null;
+
+  const baseDel = Math.max(0, Number(rd.deliveryFee ?? order.deliveryCharge ?? 0));
+  const summary = await applyCourierFeeToOrder(order, {
+    pathaoDeliveryFee: baseDel,
+    codPct: 1,
+    syncWalletIfSettled: Boolean(rd.settledToWallet),
+  });
+
+  if (save && typeof order.save === "function") {
+    await order.save();
+  }
+  return summary;
 }

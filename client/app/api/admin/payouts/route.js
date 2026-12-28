@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/db";
 import { Customer, Order, ResellerLedger } from "@/lib/models";
 import { getAdminFromRequest } from "@/lib/adminGuard";
+import { autoEnsureResellerCourierFee } from "@/lib/courierFeeHelper";
 
 export const runtime = "nodejs";
 
@@ -121,7 +122,7 @@ export async function GET(req) {
         .select("email name phone resellerStoreName resellerStorePhone walletBalance firebaseUid isWeeklyStar createdAt")
         .lean();
 
-      const rawOrders = await Order.find({
+      const rawOrderDocs = await Order.find({
         orderType: "reseller",
         isDeleted: { $ne: true },
         $or: [
@@ -130,8 +131,17 @@ export async function GET(req) {
           ...(customer?.firebaseUid ? [{ "resellerDetails.resellerUid": customer.firebaseUid }] : []),
         ],
       })
-        .sort({ createdAt: -1 })
-        .lean();
+        .sort({ createdAt: -1 });
+
+      for (const doc of rawOrderDocs) {
+        await autoEnsureResellerCourierFee(doc, { save: true });
+      }
+      const rawOrders = rawOrderDocs.map((d) => d.toObject());
+      const freshCustomer = customer
+        ? await Customer.findById(customer._id)
+            .select("email name phone resellerStoreName resellerStorePhone walletBalance firebaseUid isWeeklyStar createdAt")
+            .lean()
+        : null;
 
       const orders = rawOrders.map(formatOrderSummary);
 
@@ -166,11 +176,11 @@ export async function GET(req) {
         }
       });
 
-      const currentWallet = Number(customer?.walletBalance ?? unpaidPayable);
+      const currentWallet = Number((freshCustomer || customer)?.walletBalance ?? unpaidPayable);
 
       return NextResponse.json({
         success: true,
-        customer: customer || { email: detailEmail, name: orders[0]?.resellerName || detailEmail, walletBalance: currentWallet },
+        customer: (freshCustomer || customer) || { email: detailEmail, name: orders[0]?.resellerName || detailEmail, walletBalance: currentWallet },
         summary: {
           walletBalance: currentWallet,
           unpaidOrdersProfit: unpaidPayable,
@@ -219,6 +229,18 @@ export async function GET(req) {
         { receiptNumber: { $regex: searchQuery, $options: "i" } },
         { adminSenderAccount: { $regex: searchQuery, $options: "i" } },
       ];
+    }
+
+    // Reconcile any unpaid reseller orders missing Pathao 1% COD fee calculation before aggregating dashboard
+    const unreconciledDocs = await Order.find({
+      orderType: "reseller",
+      isDeleted: { $ne: true },
+      status: { $ne: "Cancelled" },
+      "resellerDetails.payoutInvoiceId": null,
+      "courierDetails.pathaoTotalCharge": { $in: [null, 0] },
+    }).limit(100);
+    for (const doc of unreconciledDocs) {
+      await autoEnsureResellerCourierFee(doc, { save: true });
     }
 
     const [rawPayouts, allCompleted, pendingItems, cancelledCount, allResellers, allResellerOrders] =
@@ -679,7 +701,7 @@ export async function PUT(req) {
 
       await linkOrdersToPayoutInvoice(
         ledger.resellerEmail,
-        orderIds,
+        Array.isArray(orderIds) && orderIds.length > 0 ? orderIds : ledger.paidOrderIds,
         ledger._id,
         receiptNumber,
         Math.abs(ledger.amount || 0)
@@ -704,6 +726,16 @@ export async function PUT(req) {
       ledger.adminNote = (reason || adminNote || "অ্যাডমিন কর্তৃক বাতিল").trim();
       ledger.processedBy = admin.email || "admin";
       await ledger.save();
+
+      if (Array.isArray(ledger.paidOrderIds) && ledger.paidOrderIds.length > 0) {
+        await Order.updateMany(
+          {
+            _id: { $in: ledger.paidOrderIds },
+            "resellerDetails.payoutStatus": { $ne: "invoiced" },
+          },
+          { $set: { "resellerDetails.payoutStatus": "due" } }
+        );
+      }
 
       const refundAmount = Math.abs(ledger.amount);
       const customer = await Customer.findOne({

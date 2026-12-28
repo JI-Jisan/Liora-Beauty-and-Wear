@@ -60,15 +60,29 @@ export async function POST(req) {
     await connectToDatabase();
     const activeShipped = await Order.find({
       isDeleted: { $ne: true },
-      status: "Shipped",
-      "courierDetails.courierName": "Pathao",
       $or: [
-        { "courierDetails.consignmentId": { $exists: true, $ne: "" } },
-        { "courierDetails.trackingCode": { $exists: true, $ne: "" } },
+        {
+          status: "Shipped",
+          "courierDetails.courierName": "Pathao",
+          $or: [
+            { "courierDetails.consignmentId": { $exists: true, $ne: "" } },
+            { "courierDetails.trackingCode": { $exists: true, $ne: "" } },
+          ],
+        },
+        {
+          status: "Delivered",
+          orderType: "reseller",
+          "resellerDetails.payoutInvoiceId": null,
+          "courierDetails.pathaoTotalCharge": { $in: [null, 0] },
+          $or: [
+            { "courierDetails.consignmentId": { $exists: true, $ne: "" } },
+            { "courierDetails.trackingCode": { $exists: true, $ne: "" } },
+          ],
+        },
       ],
     })
       .sort({ createdAt: -1 })
-      .limit(40);
+      .limit(50);
 
     let syncedCount = 0;
     let deliveredCount = 0;

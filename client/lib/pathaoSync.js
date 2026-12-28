@@ -1,5 +1,5 @@
 import { Product, Customer, ResellerLedger } from "@/lib/models";
-import { applyCourierFeeToOrder } from "@/lib/courierFeeHelper";
+import { applyCourierFeeToOrder, autoEnsureResellerCourierFee } from "@/lib/courierFeeHelper";
 
 /**
  * Shared handler that updates an Order based on Pathao status/event,
@@ -49,6 +49,8 @@ export async function applyPathaoOrderStatusUpdate(
       chargedWeightKg: itemWeight !== null ? Number(itemWeight) : undefined,
       syncWalletIfSettled: Boolean(order.resellerDetails?.settledToWallet),
     });
+  } else if (order.orderType === "reseller") {
+    await autoEnsureResellerCourierFee(order, { save: false });
   }
 
   const isDelivered =
