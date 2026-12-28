@@ -177,6 +177,17 @@ export async function GET(req) {
         };
       });
 
+    // Self-heal walletBalance so it stays strictly aligned with unpaid delivered orders minus pending withdrawals (and legacy unlinked payouts)
+    const invoicedProfitTotal = orders
+      .filter((o) => o.status !== "Cancelled" && o.resellerDetails?.payoutStatus === "invoiced")
+      .reduce((s, o) => s + Number(o.resellerDetails?.resellerProfit || 0), 0);
+    const unlinkedCompletedPaid = Math.max(0, totalPaid - invoicedProfitTotal);
+    const authoritativeBalance = Math.max(0, Math.round(unpaidDeliveredProfit - pendingWithdrawalAmount - unlinkedCompletedPaid));
+    if (Math.abs((customer.walletBalance || 0) - authoritativeBalance) >= 1) {
+      customer.walletBalance = authoritativeBalance;
+      await customer.save();
+    }
+
     return NextResponse.json({
       success: true,
       walletBalance: customer.walletBalance || 0,

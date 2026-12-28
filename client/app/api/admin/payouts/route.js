@@ -157,11 +157,14 @@ export async function GET(req) {
       let unpaidPayable = 0;
       let upcomingProfit = 0;
       let totalPaid = 0;
+      let pendingWithdrawals = 0;
+      let invoicedProfitTotal = 0;
 
       orders.forEach((o) => {
         if (o.status === "Cancelled") return;
         if (o.payoutStatus === "invoiced") {
           totalEarned += o.resellerProfit;
+          invoicedProfitTotal += o.resellerProfit;
         } else if (o.payoutStatus === "pending_delivery") {
           upcomingProfit += o.resellerProfit;
         } else {
@@ -173,10 +176,17 @@ export async function GET(req) {
       invoices.forEach((inv) => {
         if (inv.status === "completed") {
           totalPaid += Math.abs(inv.amount || 0);
+        } else if (inv.status === "pending") {
+          pendingWithdrawals += Math.abs(inv.amount || 0);
         }
       });
 
-      const currentWallet = Number((freshCustomer || customer)?.walletBalance ?? unpaidPayable);
+      const unlinkedPaid = Math.max(0, totalPaid - invoicedProfitTotal);
+      const authoritativeBalance = Math.max(0, Math.round(unpaidPayable - pendingWithdrawals - unlinkedPaid));
+      if (customer && Math.abs((customer.walletBalance || 0) - authoritativeBalance) >= 1) {
+        await Customer.updateOne({ _id: customer._id }, { $set: { walletBalance: authoritativeBalance } });
+      }
+      const currentWallet = customer ? authoritativeBalance : unpaidPayable;
 
       return NextResponse.json({
         success: true,
@@ -258,7 +268,7 @@ export async function GET(req) {
           status: "pending",
           isDeleted: { $ne: true },
         })
-          .select("amount")
+          .select("resellerEmail amount")
           .lean(),
         ResellerLedger.countDocuments({
           type: "payout_withdrawal",
@@ -359,6 +369,7 @@ export async function GET(req) {
           upcomingCount: 0,
           upcomingAmount: 0,
           paidOrdersCount: 0,
+          invoicedProfitTotal: 0,
           totalEarned: 0,
           totalPaidAmount: paidInfo.amount,
           paidInvoicesCount: paidInfo.count,
@@ -405,6 +416,7 @@ export async function GET(req) {
             acc.upcomingAmount += formatted.resellerProfit;
           } else if (formatted.payoutStatus === "invoiced") {
             acc.paidOrdersCount += 1;
+            acc.invoicedProfitTotal += formatted.resellerProfit;
             acc.totalEarned += formatted.resellerProfit;
           } else {
             acc.totalEarned += formatted.resellerProfit;
@@ -430,12 +442,20 @@ export async function GET(req) {
       }
     }
 
+    const pendingByEmail = new Map();
+    for (const pi of pendingItems) {
+      const em = (pi.resellerEmail || "").toLowerCase().trim();
+      if (em) pendingByEmail.set(em, (pendingByEmail.get(em) || 0) + Math.abs(pi.amount || 0));
+    }
+
     const resellerAccounts = Array.from(accountMap.values())
       .map((acc) => {
-        // Payable amount defaults to walletBalance (authoritative), fallback to unpaid delivered profit
-        const payableAmount = acc.walletBalance > 0 ? acc.walletBalance : acc.dueAmount;
+        const pendingAmt = pendingByEmail.get(acc.email) || 0;
+        const unlinkedPaid = Math.max(0, (acc.totalPaidAmount || 0) - (acc.invoicedProfitTotal || 0));
+        const payableAmount = Math.max(0, Math.round(acc.dueAmount - pendingAmt - unlinkedPaid));
         return {
           ...acc,
+          walletBalance: payableAmount,
           payableAmount,
         };
       })

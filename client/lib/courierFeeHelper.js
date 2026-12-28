@@ -123,7 +123,7 @@ export async function applyCourierFeeToOrder(
           resellerEmail: resCustomer.email,
           orderId: order._id,
           orderNumber: order.orderNumber || "",
-          type: diff < 0 ? "adjustment" : "profit_credit",
+          type: diff < 0 ? "delivery_fee_charge" : "profit_credit",
           amount: diff,
           balanceAfter: resCustomer.walletBalance,
           status: "completed",

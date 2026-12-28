@@ -1304,7 +1304,9 @@ export default function ResellerPage() {
                                 ? "💸 ক্যাশআউট পে-আউট"
                                 : lg.type === "profit_credit"
                                   ? "📈 প্রফিট ক্রেডিট"
-                                  : "⚙️ ওয়ালেট সমন্বয়"}
+                                  : lg.type === "delivery_fee_charge"
+                                    ? "🚚 কুরিয়ার চার্জ সমন্বয়"
+                                    : "⚙️ ওয়ালেট সমন্বয়"}
                             </span>
                           </td>
                           <td
