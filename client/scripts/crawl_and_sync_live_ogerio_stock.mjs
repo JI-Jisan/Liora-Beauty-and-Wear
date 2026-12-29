@@ -167,8 +167,12 @@ async function inspectShopPage(page, pageNum) {
 
       const isOutOfStock =
         stockClass.includes('outofstock') ||
+        stockClass.includes('out-of-stock') ||
+        stockClass.includes('stock-out') ||
         cardClass.includes('outofstock') ||
+        cardClass.includes('out-of-stock') ||
         stockText.includes('out of stock') ||
+        stockText.includes('sold out') ||
         /\bout\s+of\s+stock\b/.test(cardText);
 
       const priceEl = c.querySelector('.product-price');
