@@ -140,6 +140,106 @@ const BEAUTY_TYPO_ALIASES = {
   bodymist: ["body mist", "bodymist"],
 };
 
+// Related cosmetic/skincare product groups: when searching a category/type,
+// exact matches rank highest and related products follow right behind.
+const RELATED_BEAUTY_GROUPS = [
+  ["lipstick", "lipsticks", "lip matte", "liquid lipstick", "lip crayon", "lip tint", "lip gloss", "lip glaze", "lip stain", "lip lacquer", "lip cream"],
+  ["lip balm", "lipbalm", "lip oil", "lip butter", "lip sleeping mask"],
+  ["lip liner", "lipliner", "lip pencil"],
+  ["face wash", "facewash", "facial cleanser", "cleanser", "foam wash", "gel wash", "cleansing gel", "micellar"],
+  ["sunscreen", "sunblock", "sun cream", "sun gel", "sun lotion", "sun stick", "spf"],
+  ["moisturizer", "moisturiser", "day cream", "night cream", "gel cream", "hydrating cream", "water cream"],
+  ["serum", "ampoule", "essence"],
+  ["toner", "mist", "facial mist", "rose water"],
+  ["foundation", "bb cream", "cc cream", "skin tint", "cushion"],
+  ["concealer", "color corrector", "corrector"],
+  ["primer", "pore eraser", "blurring primer"],
+  ["blush", "blusher", "cheek tint", "lip cheek"],
+  ["highlighter", "illuminator", "strobe cream"],
+  ["eyeshadow", "eye shadow", "eyeshadow palette", "eye palette"],
+  ["eyeliner", "eye liner", "kajal", "kajol", "kohl"],
+  ["mascara", "lash serum"],
+  ["eyebrow", "brow pencil", "brow gel", "brow pomade"],
+  ["perfume", "parfum", "eau de parfum", "edp", "body mist", "body spray", "fragrance", "attar", "roll on"],
+  ["shampoo", "hair wash", "anti dandruff"],
+  ["conditioner", "hair mask", "hair spa"],
+  ["hair oil", "hair serum", "scalp oil"],
+  ["body lotion", "body butter", "body cream", "body yogurt"],
+  ["shower gel", "body wash", "bath gel"],
+  ["sheet mask", "face mask", "clay mask", "sleeping mask", "peel off mask"],
+  ["scrub", "exfoliator", "peeling gel"],
+  ["makeup sponge", "beauty blender", "sponge", "puff"],
+  ["makeup brush", "brush set", "brushes", "eye brush", "powder brush"],
+  ["setting spray", "makeup fixer", "fixer"],
+  ["compact", "compact powder", "loose powder", "setting powder", "banana powder"],
+];
+
+/**
+ * Generates singular/plural morphological variants (e.g. lipsticks <-> lipstick, brushes <-> brush, berries <-> berry).
+ */
+export function getTokenStemVariants(token) {
+  const lower = String(token || "").toLowerCase().trim();
+  const out = new Set([lower]);
+  if (lower.length < 3) return Array.from(out);
+
+  if (lower.endsWith("ies") && lower.length > 4) {
+    out.add(lower.slice(0, -3) + "y");
+  } else if (/(ches|shes|xes|sses|zes|oes)$/.test(lower) && lower.length > 4) {
+    out.add(lower.slice(0, -2));
+  } else if (lower.endsWith("s") && !lower.endsWith("ss") && !lower.endsWith("us") && !lower.endsWith("is") && lower.length > 3) {
+    out.add(lower.slice(0, -1));
+  }
+
+  // Reverse singular -> plural so singular searches also match plural category names (e.g. "Lipsticks")
+  if (!lower.endsWith("s")) {
+    if (/(ch|sh|x|z|o)$/.test(lower)) {
+      out.add(lower + "es");
+    } else if (lower.endsWith("y") && !/[aeiou]y$/.test(lower)) {
+      out.add(lower.slice(0, -1) + "ies");
+    } else {
+      out.add(lower + "s");
+    }
+  } else if (lower.endsWith("ss")) {
+    out.add(lower + "es");
+  }
+
+  return Array.from(out);
+}
+
+/**
+ * Returns related phrases/synonyms from BEAUTY_TYPO_ALIASES & RELATED_BEAUTY_GROUPS.
+ */
+export function getRelatedTermsForPhrase(phrase, tokens = []) {
+  const lowerPhrase = normalize(phrase);
+  const stemSet = new Set();
+  if (lowerPhrase) {
+    stemSet.add(lowerPhrase);
+    for (const st of getTokenStemVariants(lowerPhrase)) stemSet.add(st);
+  }
+  for (const t of tokens) {
+    for (const st of getTokenStemVariants(t)) stemSet.add(st);
+  }
+
+  const related = new Set();
+  for (const group of RELATED_BEAUTY_GROUPS) {
+    const groupHits = group.some((term) => {
+      if (stemSet.has(term)) return true;
+      for (const st of stemSet) {
+        if (st.length >= 4 && term === st) return true;
+      }
+      return false;
+    });
+    if (groupHits) {
+      for (const term of group) {
+        if (!stemSet.has(term)) {
+          related.add(term);
+        }
+      }
+    }
+  }
+  return Array.from(related);
+}
+
 export const SEARCH_STOP_WORDS = new Set([
   "to", "for", "in", "on", "at", "of", "a", "an", "the", "and", "or", "with", "by", "from", "is", "it", "as", "into"
 ]);
@@ -188,23 +288,23 @@ export function cleanSearchTerm(raw) {
 }
 
 /**
- * Generates fuzzy regex patterns and alias expansions for a given token.
+ * Generates fuzzy regex patterns, singular/plural stems, and alias expansions for a given token.
  */
 export function getFuzzyVariantsForToken(token) {
   const lower = token.toLowerCase();
-  const variants = new Set([lower]);
+  const variants = new Set(getTokenStemVariants(lower));
 
-  // 1. Check dictionary aliases
-  if (BEAUTY_TYPO_ALIASES[lower]) {
-    for (const a of BEAUTY_TYPO_ALIASES[lower]) {
-      variants.add(a.toLowerCase());
+  // 1. Check dictionary aliases for each stem variant
+  for (const stem of Array.from(variants)) {
+    if (BEAUTY_TYPO_ALIASES[stem]) {
+      for (const a of BEAUTY_TYPO_ALIASES[stem]) {
+        variants.add(a.toLowerCase());
+      }
     }
-  }
-
-  // Check reverse alias (e.g. if key is nivea and user typed nivia)
-  for (const [key, list] of Object.entries(BEAUTY_TYPO_ALIASES)) {
-    if (list.includes(lower)) {
-      variants.add(key.toLowerCase());
+    for (const [key, list] of Object.entries(BEAUTY_TYPO_ALIASES)) {
+      if (list.includes(stem)) {
+        variants.add(key.toLowerCase());
+      }
     }
   }
 
@@ -275,28 +375,37 @@ export function scoreProductRelevance(product, cleanPhrase, tokens, meaningfulTo
 
   let score = 0;
 
-  // 1. Exact phrase match in Name
-  if (normTitle === lowerPhrase) {
+  // 1. Exact phrase or stem phrase match in Name
+  const phraseForms = Array.from(new Set([lowerPhrase, ...getTokenStemVariants(lowerPhrase)]));
+  if (normTitle === lowerPhrase || phraseForms.includes(normTitle)) {
     score += 1500; // Perfect exact product match!
-  } else if (normTitle.startsWith(lowerPhrase + " ") || normTitle.startsWith(lowerPhrase)) {
-    score += 900;  // Title begins with the full search phrase
-  } else if (normTitle.includes(lowerPhrase)) {
-    score += 650;  // Title contains the exact search phrase
+  } else if (phraseForms.some((pf) => normTitle.startsWith(pf + " ") || normTitle.startsWith(pf))) {
+    score += 900;  // Title begins with the full search phrase or its singular/plural form
+  } else if (phraseForms.some((pf) => normTitle.includes(pf))) {
+    score += 650;  // Title contains the exact search phrase or singular/plural form
   } else if (lowerPhrase.includes(normTitle) && normTitle.length >= 5) {
     score += 400;  // Query includes full title
   }
 
   // 2. Brand match
-  const hasBrandInQuery = brandName && brandName.length >= 2 && lowerPhrase.includes(brandName);
+  const hasBrandInQuery = brandName && brandName.length >= 2 && (lowerPhrase.includes(brandName) || phraseForms.some((pf) => brandName.includes(pf)));
   if (hasBrandInQuery) {
     score += 350; // Massively boost products from the explicitly searched brand!
   } else if (brandName && brandName.includes(lowerPhrase)) {
     score += 150;
   }
 
-  // 3. Category match
-  if (catName && (lowerPhrase.includes(catName) || catName.includes(lowerPhrase))) {
-    score += 80;
+  // 3. Category match (handles singular/plural category names like "Lipsticks" when searching "lipstick" or "lipsticks")
+  const catTokens = catName ? catName.split(" ").filter(Boolean) : [];
+  const hasCategoryMatch = Boolean(
+    catName &&
+      (phraseForms.some((pf) => pf.length >= 3 && (catName === pf || catName.includes(pf) || pf.includes(catName))) ||
+        queryTokens.some((qt) =>
+          getTokenStemVariants(qt).some((st) => st.length >= 3 && catTokens.some((ct) => ct === st || ct.includes(st)))
+        ))
+  );
+  if (hasCategoryMatch) {
+    score += 220;
   }
 
   // 4. Token-level matching & IDF weighting
@@ -306,19 +415,20 @@ export function scoreProductRelevance(product, cleanPhrase, tokens, meaningfulTo
   for (const token of queryTokens) {
     const isNum = /^\d+$/.test(token);
     const isGeneric = COMMON_GENERIC_WORDS.has(token);
+    const { words: stemAndAliases } = getFuzzyVariantsForToken(token);
 
-    if (titleTokens.has(token)) {
+    if (titleTokens.has(token) || stemAndAliases.some((w) => titleTokens.has(w))) {
       matchedCount++;
       if (isNum) {
         score += 250; // Exact shade/number match!
       } else if (isGeneric) {
-        score += 25;  // Low weight for generic words (lip, cream, etc.)
+        score += 110; // Title match for product type (must beat category-only / related fallback!)
       } else {
-        score += 100; // High weight for distinct words (handaiyan, cerave, mocha)
+        score += 150; // High weight for distinct words (handaiyan, cerave, mocha)
       }
-    } else if (normTitle.includes(token)) {
+    } else if (normTitle.includes(token) || stemAndAliases.some((w) => w.length >= 3 && normTitle.includes(w))) {
       matchedCount++;
-      score += isNum ? 150 : (isGeneric ? 15 : 60);
+      score += isNum ? 150 : (isGeneric ? 90 : 110);
     } else {
       // Check 0-padded for numbers (e.g. 3 vs 03)
       if (isNum) {
@@ -332,20 +442,9 @@ export function scoreProductRelevance(product, cleanPhrase, tokens, meaningfulTo
         }
       }
 
-      // Check typo variants
-      const { words } = getFuzzyVariantsForToken(token);
-      let foundVariant = false;
-      for (const w of words) {
-        if (normTitle.includes(w) || titleTokens.has(w)) {
-          score += isGeneric ? 20 : 70;
-          matchedCount++;
-          foundVariant = true;
-          break;
-        }
-      }
-
       // Check Levenshtein on words in title
-      if (!foundVariant && token.length >= 4) {
+      let foundVariant = false;
+      if (token.length >= 4) {
         for (const tw of titleTokens) {
           if (tw.length >= 3 && Math.abs(tw.length - token.length) <= 2) {
             const dist = levenshteinDistance(token, tw);
@@ -359,9 +458,14 @@ export function scoreProductRelevance(product, cleanPhrase, tokens, meaningfulTo
         }
       }
 
-      // Check brand match for token
-      if (!foundVariant && brandName && brandName.includes(token)) {
-        score += 60;
+      // Check brand / category match for token
+      if (!foundVariant && brandName && stemAndAliases.some((w) => w.length >= 2 && brandName.includes(w))) {
+        score += 80;
+        matchedCount++;
+        foundVariant = true;
+      }
+      if (!foundVariant && catName && stemAndAliases.some((w) => w.length >= 3 && catName.includes(w))) {
+        score += 65;
         matchedCount++;
       }
     }
@@ -369,6 +473,19 @@ export function scoreProductRelevance(product, cleanPhrase, tokens, meaningfulTo
     // Match in description
     if (desc.includes(token)) {
       score += 10;
+    }
+  }
+
+  // 4b. Related beauty synonym group match (only boosts items that did not already match all tokens directly)
+  const relatedTerms = getRelatedTermsForPhrase(lowerPhrase, queryTokens);
+  let hasRelatedMatch = false;
+  if (relatedTerms.length > 0 && matchedCount < queryTokens.length) {
+    for (const rt of relatedTerms) {
+      if (normTitle.includes(rt) || catName.includes(rt)) {
+        hasRelatedMatch = true;
+        score += 40;
+        break;
+      }
     }
   }
 
@@ -394,18 +511,19 @@ export function scoreProductRelevance(product, cleanPhrase, tokens, meaningfulTo
   const hasIntentMatch =
     matchedCount > 0 ||
     hasBrandInQuery ||
+    hasCategoryMatch ||
+    hasRelatedMatch ||
     normTitle === lowerPhrase ||
-    normTitle.includes(lowerPhrase) ||
-    (normTitle.length >= 5 && lowerPhrase.includes(normTitle)) ||
-    (catName && (lowerPhrase.includes(catName) || catName.includes(lowerPhrase)));
+    phraseForms.some((pf) => normTitle.includes(pf)) ||
+    (normTitle.length >= 5 && lowerPhrase.includes(normTitle));
 
   if (!hasIntentMatch) {
     return 0; // Pure 0 score if none of the query tokens, phrases, brands, or categories matched
   }
 
-  // 7. Stock status bonus (in-stock items rank higher among relevant items)
+  // 7. Stock status bonus (in-stock items strongly rank above out-of-stock among relevant items)
   if (product.inStock) {
-    score += 25;
+    score += 120;
   }
   if (product.isFeatured) {
     score += 5;
@@ -422,6 +540,7 @@ let searchCatalogCache = null;
 let searchCatalogTimestamp = 0;
 const CATALOG_TTL_MS = 4 * 60 * 1000; // 4 minutes TTL
 let isRefreshingCatalog = false;
+let inFlightWarmPromise = null;
 
 // Query memoization cache: Map<cacheKey, rankedProducts>
 const queryResultCache = new Map();
@@ -480,16 +599,24 @@ export async function warmOrGetSearchCatalog(Product) {
     return searchCatalogCache;
   }
 
-  // Cold start: slim projection for sub-second background load
-  const docs = await ActiveProduct.find({})
-    .select('name offerPrice originalPrice image images brand category inStock stockQuantity stockStatus isFeatured isTrending isNewArrival campusDiscountPct rating reviewCount wholesalePrice resellerPrice isSlider')
-    .populate('category', 'name ancestors slug')
-    .populate('brand', 'name slug')
-    .lean();
+  // Cold start: deduplicate concurrent initial loads so simultaneous requests share 1 DB query
+  if (!inFlightWarmPromise) {
+    inFlightWarmPromise = ActiveProduct.find({})
+      .select('name offerPrice originalPrice image images brand category inStock stockQuantity stockStatus isFeatured isTrending isNewArrival campusDiscountPct rating reviewCount wholesalePrice resellerPrice isSlider')
+      .populate('category', 'name ancestors slug')
+      .populate('brand', 'name slug')
+      .lean()
+      .then((docs) => {
+        searchCatalogCache = docs;
+        searchCatalogTimestamp = Date.now();
+        return searchCatalogCache;
+      })
+      .finally(() => {
+        inFlightWarmPromise = null;
+      });
+  }
 
-  searchCatalogCache = docs;
-  searchCatalogTimestamp = Date.now();
-  return searchCatalogCache;
+  return inFlightWarmPromise;
 }
 
 /**
@@ -545,19 +672,25 @@ export async function searchProductsFast(
   if (!rankedCandidates) {
     let matches = [];
 
-    // PATH A: In-memory Catalog is warm (2-5ms lightning search)
-    if (searchCatalogCache && searchCatalogCache.length > 0) {
-      const catalog = searchCatalogCache;
+    // Always use the full deterministic in-memory catalog (warms once per instance, zero partial-cache mismatch across serverless invocations!)
+    const catalog = await warmOrGetSearchCatalog(ActiveProduct);
 
-      // Expand search tokens with known typo aliases
-      const allVariants = new Set();
-      if (cleanPhrase) allVariants.add(normalizedQuery);
-      for (const t of meaningfulTokens) {
-        allVariants.add(t.toLowerCase());
+    if (catalog && catalog.length > 0) {
+      const tokenVariantGroups = meaningfulTokens.map((t) => {
         const { words } = getFuzzyVariantsForToken(t);
-        words.forEach((w) => allVariants.add(w.toLowerCase()));
+        return Array.from(new Set(words.map((w) => w.toLowerCase()).filter(Boolean)));
+      });
+
+      const phraseVariants = Array.from(
+        new Set([normalizedQuery, ...getTokenStemVariants(normalizedQuery)].filter(Boolean))
+      );
+
+      const relatedTerms = getRelatedTermsForPhrase(normalizedQuery, meaningfulTokens);
+      const flatVariants = new Set([...phraseVariants, ...relatedTerms]);
+      for (const grp of tokenVariantGroups) {
+        for (const w of grp) flatVariants.add(w);
       }
-      const variantList = Array.from(allVariants);
+      const variantList = Array.from(flatVariants);
 
       const brandLower = brand ? String(brand).toLowerCase().trim() : null;
       const catLower = category ? String(category).toLowerCase().trim() : null;
@@ -619,24 +752,40 @@ export async function searchProductsFast(
         const normPName = normalize(p.name);
         const bName = normalize(p.brand?.name || (typeof p.brand === "string" ? p.brand : ""));
         const cName = normalize(p.category?.name || (typeof p.category === "string" ? p.category : ""));
+        const combinedHaystack = `${normPName} ${bName} ${cName}`;
 
         let matched = false;
 
-        // 1. Exact phrase match
-        if (cleanPhrase && (normPName.includes(normalizedQuery) || bName.includes(normalizedQuery) || cName.includes(normalizedQuery))) {
+        // 1. Exact phrase or stem phrase match
+        if (cleanPhrase && phraseVariants.some((pv) => combinedHaystack.includes(pv))) {
           matched = true;
         } else if (
-          meaningfulTokens.length > 0 &&
-          meaningfulTokens.every((t) => normPName.includes(t) || bName.includes(t) || cName.includes(t))
+          tokenVariantGroups.length > 0 &&
+          tokenVariantGroups.every((grp) => grp.some((w) => combinedHaystack.includes(w)))
         ) {
-          // 2. All tokens matched
+          // 2. All query tokens matched (via singular/plural/alias)
           matched = true;
-        } else {
-          // 3. Variant match
-          for (const v of variantList) {
-            if (normPName.includes(v) || bName.includes(v) || cName.includes(v)) {
-              matched = true;
-              break;
+        } else if (
+          tokenVariantGroups.length === 1 &&
+          variantList.some((v) => v.length >= 3 && combinedHaystack.includes(v))
+        ) {
+          // 3. Single-keyword / category search also includes related beauty terms (e.g. lipsticks -> lip tint/gloss/crayon)
+          matched = true;
+        } else if (
+          tokenVariantGroups.length >= 2 &&
+          tokenVariantGroups.some((grp) => grp.some((w) => w.length >= 3 && combinedHaystack.includes(w)))
+        ) {
+          // 4. Multi-word partial fallback (scored lower than full matches in scoreProductRelevance)
+          matched = true;
+        } else if (cleanPhrase && cleanPhrase.length >= 4) {
+          // 5. Fuzzy 1-2 typo fallback across title words when exact substring didn't hit
+          const titleWords = normPName.split(" ");
+          for (const tw of titleWords) {
+            if (tw.length >= 4 && Math.abs(tw.length - normalizedQuery.length) <= 2) {
+              if (levenshteinDistance(normalizedQuery, tw) <= (normalizedQuery.length >= 6 ? 2 : 1)) {
+                matched = true;
+                break;
+              }
             }
           }
         }
@@ -644,166 +793,6 @@ export async function searchProductsFast(
         if (matched) {
           matches.push(p);
         }
-      }
-    } else {
-      // PATH B: Sub-50ms Direct Targeted Database Search (Zero cold-start block!)
-      if (!ActiveProduct) {
-        try {
-          const models = await import("./models.js");
-          ActiveProduct = models.Product;
-        } catch (e) {
-          console.error("Failed to load Product in targeted search:", e);
-        }
-      }
-
-      if (ActiveProduct) {
-        let BrandModel = null;
-        let CategoryModel = null;
-        try {
-          const models = await import("./models.js");
-          BrandModel = models.Brand;
-          CategoryModel = models.Category;
-        } catch (_) {}
-
-        // Multi-tier candidate query:
-        // Tier 1: Search products containing ALL meaningful tokens in name
-        const baseFilter = {};
-        if (excludeId) baseFilter._id = { $ne: excludeId };
-        if (brand) baseFilter.brand = brand;
-        if (category) baseFilter.category = category;
-        if (type) {
-          if (type === "campus15" || type === "max-discount") baseFilter.campusDiscountPct = { $gte: 15 };
-          else if (type === "featured") baseFilter.isFeatured = true;
-          else if (type === "trending") baseFilter.isTrending = true;
-          else if (type === "new") baseFilter.isNewArrival = true;
-          else if (type === "slider") baseFilter.isSlider = true;
-        }
-        if (minPrice !== null && !isNaN(minPrice)) {
-          baseFilter.offerPrice = { ...(baseFilter.offerPrice || {}), $gte: minPrice };
-        }
-        if (maxPrice !== null && !isNaN(maxPrice)) {
-          baseFilter.offerPrice = { ...(baseFilter.offerPrice || {}), $lte: maxPrice };
-        }
-
-        const candidateMap = new Map();
-
-        // 1. Try exact phrase regex or all tokens AND
-        if (meaningfulTokens.length > 0) {
-          const andConditions = meaningfulTokens.map((t) => ({
-            name: { $regex: escapeRegex(t), $options: "i" }
-          }));
-
-          const tier1Docs = await ActiveProduct.find({
-            ...baseFilter,
-            $and: andConditions,
-          })
-            .select("name offerPrice originalPrice image images brand category inStock stockQuantity stockStatus isFeatured isTrending isNewArrival campusDiscountPct rating reviewCount wholesalePrice resellerPrice isSlider")
-            .populate("brand", "name slug")
-            .populate("category", "name slug ancestors")
-            .limit(60)
-            .lean();
-
-          for (const d of tier1Docs) {
-            candidateMap.set(String(d._id), d);
-          }
-        }
-
-        // 2. If fewer than 24 candidates, also search for non-numeric text tokens
-        const textTokens = meaningfulTokens.filter((t) => !/^\d+$/.test(t));
-        if (candidateMap.size < 24 && textTokens.length > 0 && textTokens.length < meaningfulTokens.length) {
-          const textConditions = textTokens.map((t) => ({
-            name: { $regex: escapeRegex(t), $options: "i" }
-          }));
-
-          const tier2Docs = await ActiveProduct.find({
-            ...baseFilter,
-            $and: textConditions,
-          })
-            .select("name offerPrice originalPrice image images brand category inStock stockQuantity stockStatus isFeatured isTrending isNewArrival campusDiscountPct rating reviewCount wholesalePrice resellerPrice isSlider")
-            .populate("brand", "name slug")
-            .populate("category", "name slug ancestors")
-            .limit(60)
-            .lean();
-
-          for (const d of tier2Docs) {
-            candidateMap.set(String(d._id), d);
-          }
-        }
-
-        // 3. If still fewer than 24, search by brand name or token variants
-        if (candidateMap.size < 24) {
-          const allVariants = new Set();
-          if (cleanPhrase) allVariants.add(normalizedQuery);
-          for (const t of meaningfulTokens) {
-            allVariants.add(t.toLowerCase());
-            const { words } = getFuzzyVariantsForToken(t);
-            words.forEach((w) => allVariants.add(w.toLowerCase()));
-          }
-          const variantList = Array.from(allVariants).slice(0, 10);
-
-          const orList = [];
-          if (cleanPhrase) {
-            orList.push({ name: { $regex: escapeRegex(cleanPhrase), $options: "i" } });
-          }
-          for (const v of variantList) {
-            orList.push({ name: { $regex: escapeRegex(v), $options: "i" } });
-          }
-
-          // Brand lookups
-          if (cleanPhrase && cleanPhrase.length >= 3 && BrandModel) {
-            try {
-              const bDocs = await BrandModel.find({ name: { $regex: escapeRegex(cleanPhrase), $options: "i" } })
-                .select("_id")
-                .limit(5)
-                .lean();
-              if (bDocs.length > 0) {
-                orList.push({ brand: { $in: bDocs.map((b) => b._id) } });
-              }
-            } catch (_) {}
-          }
-
-          if (orList.length > 0) {
-            const tier3Docs = await ActiveProduct.find({
-              ...baseFilter,
-              $or: orList,
-            })
-              .select("name offerPrice originalPrice image images brand category inStock stockQuantity stockStatus isFeatured isTrending isNewArrival campusDiscountPct rating reviewCount wholesalePrice resellerPrice isSlider")
-              .populate("brand", "name slug")
-              .populate("category", "name slug ancestors")
-              .limit(100)
-              .lean();
-
-            for (const d of tier3Docs) {
-              candidateMap.set(String(d._id), d);
-            }
-          }
-        }
-
-        // 4. Fallback: If still fewer than 24, search by individual text tokens with $or
-        if (candidateMap.size < 24 && textTokens.length > 0) {
-          const orTextConditions = textTokens.map((t) => ({
-            name: { $regex: escapeRegex(t), $options: "i" }
-          }));
-
-          const tier4Docs = await ActiveProduct.find({
-            ...baseFilter,
-            $or: orTextConditions,
-          })
-            .select("name offerPrice originalPrice image images brand category inStock stockQuantity stockStatus isFeatured isTrending isNewArrival campusDiscountPct rating reviewCount wholesalePrice resellerPrice isSlider")
-            .populate("brand", "name slug")
-            .populate("category", "name slug ancestors")
-            .limit(100)
-            .lean();
-
-          for (const d of tier4Docs) {
-            candidateMap.set(String(d._id), d);
-          }
-        }
-
-        matches = Array.from(candidateMap.values());
-
-        // Kick off catalog background warmup for subsequent sub-5ms searches
-        warmOrGetSearchCatalog(ActiveProduct).catch(() => {});
       }
     }
 
