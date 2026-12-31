@@ -19,6 +19,7 @@ import BannerManager from "@/components/admin/BannerManager";
 import AboutTeamManager from "@/components/admin/AboutTeamManager";
 import CampusCouponManager from "@/components/admin/CampusCouponManager";
 import DeliveredProfitSheet from "@/components/admin/DeliveredProfitSheet";
+import BangladeshDeliveryMap from "@/components/admin/BangladeshDeliveryMap";
 
 // Helper to get selected category ID and all its descendant category IDs
 function getCategoryAndDescendantIds(selectedCatId, allCategories = []) {
@@ -1089,6 +1090,23 @@ export default function AdminPage() {
             📊 Delivered Profit & Cash Sheet
           </li>
           <li
+            className={activeTab === "delivery-map" ? "active-tab" : ""}
+            onClick={() => {
+              setActiveTab("delivery-map");
+              setIsSidebarOpen(false);
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            style={{
+              background: activeTab === "delivery-map" ? undefined : "linear-gradient(135deg, #fdf2f8, #fce7f3)",
+              color: activeTab === "delivery-map" ? "#ffffff" : "#9d174d",
+              fontWeight: "800",
+              borderRadius: "8px",
+              margin: "4px 0",
+            }}
+          >
+            🗺️ Delivery Map
+          </li>
+          <li
             className={activeTab === "stock" ? "active-tab" : ""}
             onClick={() => {
               setActiveTab("stock");
@@ -1310,6 +1328,15 @@ export default function AdminPage() {
                 >
                   <div style={{ fontSize: "28px", marginBottom: "8px" }}>📈</div>
                   <h3 style={{ margin: "0", fontSize: "14px", color: "#334155", fontWeight: "800", textAlign: "center" }}>Profit Reports</h3>
+                </div>
+
+                {/* Delivery Map Box */}
+                <div 
+                  onClick={() => { setActiveTab("delivery-map"); window.scrollTo(0,0); }}
+                  style={{ background: "linear-gradient(135deg, #fff5f8 0%, #fce7f3 100%)", padding: "18px 10px", borderRadius: "16px", border: "1px solid #fbcfe8", cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", boxShadow: "0 2px 8px rgba(157,23,77,0.08)" }}
+                >
+                  <div style={{ fontSize: "28px", marginBottom: "8px" }}>🗺️</div>
+                  <h3 style={{ margin: "0", fontSize: "14px", color: "#831843", fontWeight: "800", textAlign: "center" }}>Delivery Map</h3>
                 </div>
 
                 {/* Inventory Box */}
@@ -2332,6 +2359,18 @@ export default function AdminPage() {
           {activeTab === "delivered-profit" && (
             <div className="jt-admin-panel jt-admin-panel-wide admin-card">
               <DeliveredProfitSheet />
+            </div>
+          )}
+
+          {/* Bangladesh 64-District Delivery Heatmap Tab */}
+          {activeTab === "delivery-map" && (
+            <div className="jt-admin-panel jt-admin-panel-wide admin-card">
+              <BangladeshDeliveryMap
+                onNavigateToOrders={() => {
+                  setActiveTab("orders");
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+              />
             </div>
           )}
 
