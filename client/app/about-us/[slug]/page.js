@@ -1,4 +1,4 @@
-import FounderProfileView from "@/components/FounderProfileView";
+import PublicAboutHost from "@/components/PublicAboutHost";
 import { connectToDatabase } from "@/lib/db";
 import { SiteSettings } from "@/lib/models";
 import { DEFAULT_ABOUT_US, normalizeAboutUs, createFounderSlug } from "@/lib/aboutDefaults";
@@ -84,13 +84,12 @@ export default async function FounderProfilePage({ params }) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(personSchema) }}
       />
-      <FounderProfileView
+      <PublicAboutHost
         aboutUs={aboutUs}
         founderSlug={slug}
         brandName={brandName}
         brandSubtitle={brandSubtitle}
-        showChrome={true}
-        editable={false}
+        viewType="founder"
       />
     </>
   );

@@ -1,4 +1,4 @@
-import AboutUsExperience from "@/components/AboutUsExperience";
+import PublicAboutHost from "@/components/PublicAboutHost";
 import { connectToDatabase } from "@/lib/db";
 import { SiteSettings } from "@/lib/models";
 import { DEFAULT_ABOUT_US, normalizeAboutUs } from "@/lib/aboutDefaults";
@@ -109,10 +109,11 @@ export default async function AboutUsPage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(aboutSchema) }}
       />
-      <AboutUsExperience
+      <PublicAboutHost
         aboutUs={aboutUs}
         brandName={brandName}
         brandSubtitle={brandSubtitle}
+        viewType="main"
       />
     </>
   );

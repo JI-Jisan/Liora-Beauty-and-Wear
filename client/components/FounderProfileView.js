@@ -599,7 +599,7 @@ export default function FounderProfileView({
                 </div>
               )}
 
-              {founder.responsibilitiesNote && (
+              {editable && founder.responsibilitiesNote && (
                 <p style={{ margin: "14px 0 0", fontSize: "13px", color: "#777777", fontStyle: "italic" }}>
                   {founder.responsibilitiesNote}
                 </p>
