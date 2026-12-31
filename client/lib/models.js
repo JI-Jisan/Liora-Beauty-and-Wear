@@ -466,16 +466,32 @@ const SiteSettingsSchema = new mongoose.Schema(
     pathaoPassword: { type: String, default: "Jisan889886@" },
     pathaoStoreId: { type: Number, default: 516414 },
 
-    // About Us & 4-Member Team Stories
+    // About Us & 4-Member Founders Editorial Platform
     aboutUs: {
-      heroTagline: { type: String, default: "Our Story · সৌন্দর্যের যাত্রা" },
+      // Section 1: Hero
+      heroTagline: { type: String, default: "ABOUT LIORA" },
       heroImage: { type: String, default: "/images/about-hero-story.jpg" },
-      headline: { type: String, default: "" },
+      headline: { type: String, default: "More Than Beauty. A Commitment to Trust." },
+      heroSubtitle: { type: String, default: "" },
+      heroCtaLabel: { type: String, default: "Discover Our Story" },
+
+      // Section 2: Who We Are
+      whoWeAreLabel: { type: String, default: "WHO WE ARE" },
+      whoWeAreTitle: { type: String, default: "" },
+      whoWeAreDescription: { type: String, default: "" },
+      whoWeAreCategories: { type: String, default: "" },
+      whoWeArePhilosophy: { type: String, default: "" },
+      whoWeAreImage: { type: String, default: "/images/about-story-authenticity.jpg" },
+
+      // Section 3: Our Story & Founding Journey
+      storyLabel: { type: String, default: "OUR STORY" },
+      storyTitle: { type: String, default: "" },
       story: { type: String, default: "" },
-      mission: { type: String, default: "" },
-      vision: { type: String, default: "" },
+      storyImage: { type: String, default: "/images/about-story-packaging.jpg" },
+      groupPhoto: { type: String, default: "" },
+      groupPhotoCaption: { type: String, default: "" },
       location: { type: String, default: "" },
-      establishedYear: { type: String, default: "2026" },
+      establishedYear: { type: String, default: "" },
       journey: [
         {
           id: String,
@@ -485,16 +501,92 @@ const SiteSettingsSchema = new mongoose.Schema(
           description: String,
         },
       ],
+
+      // Section 4: Founders Header
+      foundersLabel: { type: String, default: "LEADERSHIP" },
+      foundersHeading: { type: String, default: "Meet the People Behind Liora." },
+      foundersSubheading: { type: String, default: "" },
+
+      // Section 5: Mission, Vision & Core Values
+      mission: { type: String, default: "" },
+      vision: { type: String, default: "" },
+      coreValues: [
+        {
+          id: String,
+          title: String,
+          description: String,
+        },
+      ],
+
+      // Section 6: Our Commitment
+      commitmentLabel: { type: String, default: "OUR COMMITMENT" },
+      commitmentHeading: { type: String, default: "" },
+      commitmentIntro: { type: String, default: "" },
+      commitments: [
+        {
+          id: String,
+          title: String,
+          description: String,
+        },
+      ],
+
+      // Section 7: Closing Brand Statement
+      closingHeadline: {
+        type: String,
+        default: "Beauty Deserves Authenticity. Trust Deserves Commitment.",
+      },
+      closingText: { type: String, default: "" },
+      closingCtaLabel: { type: String, default: "Explore Collection" },
+
+      // Structured Founder Profiles (Part 2 & Part 3)
       teamMembers: [
         {
           id: String,
+          slug: String,
           name: String,
           role: String,
           isFounder: { type: Boolean, default: false },
-          tagline: String,
-          personalStory: String,
-          avatar: String,
+          educationShort: String,
+          educationDetails: {
+            degree: String,
+            institution: String,
+            department: String,
+            graduationYear: String,
+            certifications: String,
+            achievements: String,
+          },
+          tagline: String, // 50-80 word executive introduction
+          experienceSummary: String,
+          expertise: [String],
+          whyLioraTitle: String,
+          whyLiora: String,
+          pullQuote: String,
+          personalStory: String, // Entrepreneurial journey & challenges narrative
+          journeySteps: [
+            {
+              id: String,
+              title: String,
+              description: String,
+            },
+          ],
+          responsibilities: [String],
+          responsibilitiesNote: String,
+          achievements: [
+            {
+              id: String,
+              title: String,
+              date: String,
+              description: String,
+            },
+          ],
+          vision: String,
+          visionQuote: String,
+          customerMessage: String,
+          avatar: String, // Photo A — Executive Portrait (4:5)
+          workingPhoto: String, // Photo B — Working Portrait (3:2)
+          editorialPhoto: String, // Photo C — Editorial Portrait (4:5)
           phone: String,
+          email: String,
           facebookUrl: String,
           instagramUrl: String,
           linkedinUrl: String,

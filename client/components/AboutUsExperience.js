@@ -1,404 +1,466 @@
 "use client";
 
+import React from "react";
 import Link from "next/link";
 import Header from "@/components/Header";
 import LioraLogo from "@/components/LioraLogo";
+import FounderPhotoFrame from "@/components/FounderPhotoFrame";
 import TeamSpotlightSection from "@/components/TeamSpotlightSection";
-import CustomerLove from "@/components/CustomerLove";
-import { getImageUrl } from "@/lib/api";
 import { normalizeAboutUs } from "@/lib/aboutDefaults";
 
-const TRUST_PILLARS = [
-  {
-    step: "01",
-    title: "Authentic Product Commitment",
-    bnTitle: "১০০% আসল পণ্যের নিশ্চয়তা",
-    desc: "শুধুমাত্র ভেরিফায়েড ও অথরাইজড সোর্স থেকে সংগৃহীত অরিজিনাল স্কিনকেয়ার, মেকআপ এবং ফ্যাশন কালেকশন।",
-  },
-  {
-    step: "02",
-    title: "Product Quality Assurance",
-    bnTitle: "প্রতিটি ব্যাচ যাচাইকৃত",
-    desc: "স্টকে যুক্ত হওয়ার আগে প্রতিটি প্রোডাক্টের সিল, ব্যাচ কোড এবং মেয়াদ আমাদের QC টিম সরাসরি পরীক্ষা করে।",
-  },
-  {
-    step: "03",
-    title: "Transparent Pricing",
-    bnTitle: "স্বচ্ছ ও ন্যায্য মূল্য",
-    desc: "কোনো গোপন চার্জ ছাড়া অফার, ক্যাম্পাস ডিসকাউন্ট ও সরাসরি ওয়েবসাইটে প্রকাশিত নির্ধারিত মূল্যে কেনাকাটা।",
-  },
-  {
-    step: "04",
-    title: "Delivery & Customer Support",
-    bnTitle: "সারা দেশে COD ও সাপোর্ট",
-    desc: "ক্যাশ অন ডেলিভারিতে পণ্য হাতে পেয়ে যাচাইয়ের সুযোগ এবং প্রতিদিন সরাসরি হেল্পলাইন সাপোর্ট।",
-  },
-];
+function InlineEditBtn({ editable, onClick, label = "✏️ Edit" }) {
+  if (!editable || typeof onClick !== "function") return null;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      style={{
+        background: "#FFF0F5",
+        color: "#7A0C2E",
+        border: "1px solid #DFB4C3",
+        padding: "7px 14px",
+        borderRadius: "8px",
+        fontSize: "12px",
+        fontWeight: "700",
+        cursor: "pointer",
+        display: "inline-flex",
+        alignItems: "center",
+        gap: "5px",
+        flexShrink: 0,
+      }}
+    >
+      {label}
+    </button>
+  );
+}
 
 export default function AboutUsExperience({
   aboutUs: rawAboutUs,
   brandName = "LIORA Beauty & Wear",
   brandSubtitle = "Beauty. Style. You.",
+  showChrome = true,
+  editable = false,
+  onEditSection = null,
+  onSelectFounder = null,
+  onUploadMainPhoto = null,
+  onUploadFounderPhoto = null,
 }) {
   const aboutUs = normalizeAboutUs(rawAboutUs);
-  const heroImageUrl = getImageUrl(aboutUs.heroImage || "/images/about-hero-story.jpg");
   const journey = aboutUs.journey || [];
+  const coreValues = aboutUs.coreValues || [];
+  const commitments = aboutUs.commitments || [];
 
   return (
-    <main className="jt-page" style={{ background: "#FFF9FA", color: "#3D3035", minHeight: "100vh" }}>
-      <Header brandName={brandName} brandSubtitle={brandSubtitle} />
+    <main
+      className="jt-page"
+      style={{
+        background: "#FFFFFF",
+        color: "#252525",
+        minHeight: "100vh",
+        fontFamily: "var(--font-jakarta), 'Inter', sans-serif",
+        overflowX: "hidden",
+      }}
+    >
+      {showChrome && <Header brandName={brandName} brandSubtitle={brandSubtitle} />}
 
-      {/* 01 · HERO — OUR STORY */}
+      {/* 1. HERO SECTION — BRAND INTRODUCTION (No founder portraits) */}
       <section
         style={{
-          background: "linear-gradient(135deg, #FCECEF 0%, #FFF9FA 62%, #FFFFFF 100%)",
-          borderBottom: "1px solid #E8B8C5",
-          padding: "clamp(36px, 5vw, 68px) 20px",
+          background: "linear-gradient(135deg, #FFF0F5 0%, #FFFFFF 68%)",
+          borderBottom: "1px solid #EFE0E5",
+          padding: "clamp(40px, 6vw, 84px) 20px",
         }}
       >
-        <div
-          style={{
-            maxWidth: "1160px",
-            margin: "0 auto",
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(310px, 1fr))",
-            gap: "clamp(28px, 4vw, 52px)",
-            alignItems: "center",
-          }}
-        >
-          {/* Left Editorial Copy */}
-          <div>
-            <div style={{ display: "flex", alignItems: "center", gap: "14px", flexWrap: "wrap", marginBottom: "18px" }}>
-              <div
-                style={{
-                  background: "#FFFFFF",
-                  padding: "8px 14px",
-                  borderRadius: "14px",
-                  border: "1px solid #E8B8C5",
-                  boxShadow: "0 4px 14px rgba(128, 15, 53, 0.08)",
-                }}
-              >
-                <LioraLogo style={{ height: "48px" }} />
+        <div style={{ maxWidth: "1180px", margin: "0 auto" }}>
+          <div className="about-two-col">
+            {/* Left Typography */}
+            <div>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", flexWrap: "wrap", marginBottom: "18px" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "14px", flexWrap: "wrap" }}>
+                  <div
+                    style={{
+                      background: "#FFFFFF",
+                      padding: "6px 12px",
+                      borderRadius: "10px",
+                      border: "1px solid #EFE0E5",
+                    }}
+                  >
+                    <LioraLogo style={{ height: "40px" }} />
+                  </div>
+                  <span
+                    style={{
+                      fontSize: "11.5px",
+                      fontWeight: "700",
+                      letterSpacing: "2px",
+                      textTransform: "uppercase",
+                      color: "#7A0C2E",
+                    }}
+                  >
+                    {aboutUs.heroTagline || "ABOUT LIORA"}
+                  </span>
+                </div>
+                <InlineEditBtn editable={editable} onClick={() => onEditSection && onEditSection("hero")} />
               </div>
-              <span
+
+              <h1
                 style={{
-                  background: "#FFFFFF",
-                  color: "#800F35",
-                  border: "1px solid #E8B8C5",
-                  padding: "6px 14px",
-                  borderRadius: "999px",
-                  fontSize: "12px",
-                  fontWeight: "800",
-                  letterSpacing: "1.2px",
-                  textTransform: "uppercase",
-                }}
-              >
-                01 · {aboutUs.heroTagline || "Our Story"}
-              </span>
-            </div>
-
-            <h1
-              className="jt-luxury-serif"
-              style={{
-                margin: "0 0 16px",
-                fontSize: "clamp(30px, 4.2vw, 44px)",
-                fontWeight: "800",
-                color: "#800F35",
-                lineHeight: 1.2,
-              }}
-            >
-              {aboutUs.headline}
-            </h1>
-
-            <p
-              style={{
-                margin: "0 0 22px",
-                fontSize: "16px",
-                color: "#3D3035",
-                lineHeight: 1.75,
-              }}
-            >
-              {aboutUs.story}
-            </p>
-
-            {/* Authenticity Proof Pills */}
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", marginBottom: "26px" }}>
-              {[
-                "100% Authentic Promise",
-                "Batch-Checked Sourcing",
-                `Est. ${aboutUs.establishedYear || "2026"} · Dhaka`,
-                "DBID / Trade License Verified",
-              ].map((badge) => (
-                <span
-                  key={badge}
-                  style={{
-                    background: "#FFFFFF",
-                    color: "#3D3035",
-                    border: "1px solid #E8B8C5",
-                    padding: "6px 13px",
-                    borderRadius: "999px",
-                    fontSize: "12.5px",
-                    fontWeight: "700",
-                  }}
-                >
-                  ✓ {badge}
-                </span>
-              ))}
-            </div>
-
-            <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
-              <Link
-                href="/products"
-                style={{
-                  background: "#800F35",
-                  color: "#FFFFFF",
-                  padding: "13px 26px",
-                  borderRadius: "999px",
-                  fontSize: "15px",
+                  margin: "0 0 18px",
+                  fontFamily: "var(--font-playfair), Georgia, serif",
+                  fontSize: "clamp(32px, 4.6vw, 52px)",
                   fontWeight: "700",
-                  textDecoration: "none",
-                  boxShadow: "0 10px 24px rgba(128, 15, 53, 0.22)",
+                  lineHeight: 1.15,
+                  color: "#252525",
                 }}
               >
-                Shop Our Collection →
-              </Link>
+                {aboutUs.headline || "More Than Beauty. A Commitment to Trust."}
+              </h1>
+
+              <p
+                style={{
+                  margin: "0 0 28px",
+                  fontSize: "16px",
+                  lineHeight: 1.8,
+                  color: "#555555",
+                  maxWidth: "560px",
+                }}
+              >
+                {aboutUs.heroSubtitle}
+              </p>
+
               <a
-                href="#meet-our-team"
+                href="#our-story"
                 style={{
-                  background: "#FFFFFF",
-                  color: "#800F35",
-                  border: "1.5px solid #E8B8C5",
-                  padding: "13px 24px",
-                  borderRadius: "999px",
-                  fontSize: "15px",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "8px",
+                  padding: "13px 26px",
+                  background: "#7A0C2E",
+                  color: "#FFFFFF",
+                  borderRadius: "8px",
+                  fontSize: "14px",
                   fontWeight: "700",
                   textDecoration: "none",
                 }}
               >
-                Meet The Founders
+                {aboutUs.heroCtaLabel || "Discover Our Story"} ↓
               </a>
             </div>
-          </div>
 
-          {/* Right Editorial Hero Image */}
-          <div style={{ position: "relative" }}>
-            <div
-              style={{
-                borderRadius: "28px",
-                overflow: "hidden",
-                border: "2px solid #E8B8C5",
-                background: "#FCECEF",
-                boxShadow: "0 24px 54px rgba(128, 15, 53, 0.14)",
-                aspectRatio: "4 / 3",
-              }}
-            >
-              <img
-                src={heroImageUrl}
-                alt="LIORA Beauty & Wear Authentic Skincare & Beauty Collection"
-                style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+            {/* Right: Premium Liora Product / Lifestyle Photograph */}
+            <div>
+              <FounderPhotoFrame
+                src={aboutUs.heroImage}
+                alt="LIORA Beauty & Wear Collection"
+                ratio="4 / 3"
+                slotLabel="Hero Product / Lifestyle Photo"
+                isPortrait={false}
+                editable={editable}
+                onUploadClick={() => onUploadMainPhoto && onUploadMainPhoto("heroImage")}
+                rounded="14px"
               />
             </div>
+          </div>
+        </div>
+      </section>
 
-            {/* Subtle Editorial Floating Seal */}
-            <div
-              style={{
-                marginTop: "-28px",
-                marginLeft: "18px",
-                marginRight: "18px",
-                position: "relative",
-                zIndex: 2,
-                background: "rgba(255, 249, 250, 0.96)",
-                backdropFilter: "blur(8px)",
-                border: "1px solid #E8B8C5",
-                borderRadius: "16px",
-                padding: "14px 18px",
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                gap: "12px",
-                flexWrap: "wrap",
-                boxShadow: "0 10px 28px rgba(61, 48, 53, 0.1)",
-              }}
-            >
-              <div>
-                <div style={{ fontSize: "11.5px", fontWeight: "800", color: "#800F35", textTransform: "uppercase", letterSpacing: "1px" }}>
-                  Verified Authenticity Guarantee
+      {/* 2. WHO WE ARE — COMPANY INTRODUCTION */}
+      <section style={{ padding: "clamp(48px, 6vw, 84px) 20px", borderBottom: "1px solid #F3E6EA" }}>
+        <div style={{ maxWidth: "1180px", margin: "0 auto" }}>
+          <div className="about-two-col">
+            <div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", marginBottom: "12px", flexWrap: "wrap" }}>
+                <span style={{ fontSize: "11.5px", fontWeight: "700", letterSpacing: "2px", textTransform: "uppercase", color: "#7A0C2E" }}>
+                  {aboutUs.whoWeAreLabel || "WHO WE ARE"}
+                </span>
+                <InlineEditBtn editable={editable} onClick={() => onEditSection && onEditSection("who_we_are")} />
+              </div>
+
+              <h2
+                style={{
+                  margin: "0 0 18px",
+                  fontFamily: "var(--font-playfair), Georgia, serif",
+                  fontSize: "clamp(26px, 3.6vw, 38px)",
+                  fontWeight: "700",
+                  color: "#252525",
+                  lineHeight: 1.22,
+                }}
+              >
+                {aboutUs.whoWeAreTitle}
+              </h2>
+
+              <p style={{ margin: "0 0 16px", fontSize: "16px", lineHeight: 1.85, color: "#3D3D3D" }}>
+                {aboutUs.whoWeAreDescription}
+              </p>
+
+              <div
+                style={{
+                  background: "#FFF0F5",
+                  borderLeft: "3px solid #7A0C2E",
+                  borderRadius: "0 8px 8px 0",
+                  padding: "14px 18px",
+                  marginBottom: "16px",
+                }}
+              >
+                <div style={{ fontSize: "11.5px", fontWeight: "700", color: "#7A0C2E", textTransform: "uppercase", letterSpacing: "1px", marginBottom: "4px" }}>
+                  What We Offer
                 </div>
-                <div style={{ fontSize: "14.5px", fontWeight: "700", color: "#3D3035", marginTop: "2px" }}>
-                  {aboutUs.location}
+                <div style={{ fontSize: "14.5px", lineHeight: 1.7, color: "#252525" }}>
+                  {aboutUs.whoWeAreCategories}
                 </div>
               </div>
-              <span
+
+              <p style={{ margin: 0, fontSize: "15.5px", lineHeight: 1.8, color: "#555555" }}>
+                {aboutUs.whoWeArePhilosophy}
+              </p>
+            </div>
+
+            <div>
+              <FounderPhotoFrame
+                src={aboutUs.whoWeAreImage}
+                alt="LIORA Authentic Sourcing & Products"
+                ratio="3 / 2"
+                slotLabel="Who We Are · Business / Product Photo (3:2)"
+                isPortrait={false}
+                editable={editable}
+                onUploadClick={() => onUploadMainPhoto && onUploadMainPhoto("whoWeAreImage")}
+                rounded="12px"
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 3. OUR STORY — FOUNDING JOURNEY */}
+      <section
+        id="our-story"
+        style={{
+          padding: "clamp(48px, 6vw, 84px) 20px",
+          background: "#FFF0F5",
+          borderBottom: "1px solid #EFE0E5",
+        }}
+      >
+        <div style={{ maxWidth: "1180px", margin: "0 auto" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: "12px", flexWrap: "wrap", marginBottom: "28px" }}>
+            <div style={{ maxWidth: "720px" }}>
+              <div style={{ fontSize: "11.5px", fontWeight: "700", letterSpacing: "2px", textTransform: "uppercase", color: "#7A0C2E", marginBottom: "8px" }}>
+                {aboutUs.storyLabel || "OUR STORY"}
+              </div>
+              <h2
                 style={{
-                  background: "#FCECEF",
-                  color: "#800F35",
-                  border: "1px solid #E8B8C5",
-                  padding: "5px 12px",
-                  borderRadius: "999px",
-                  fontSize: "12px",
-                  fontWeight: "800",
+                  margin: 0,
+                  fontFamily: "var(--font-playfair), Georgia, serif",
+                  fontSize: "clamp(26px, 3.6vw, 38px)",
+                  fontWeight: "700",
+                  color: "#252525",
+                  lineHeight: 1.22,
                 }}
               >
-                64 Districts COD
-              </span>
+                {aboutUs.storyTitle}
+              </h2>
+            </div>
+            <InlineEditBtn editable={editable} onClick={() => onEditSection && onEditSection("our_story")} />
+          </div>
+
+          <div className="about-two-col" style={{ marginBottom: "36px" }}>
+            <div>
+              <p style={{ margin: "0 0 18px", fontSize: "16px", lineHeight: 1.85, color: "#333333" }}>
+                {aboutUs.story}
+              </p>
+              {(aboutUs.location || aboutUs.establishedYear) && (
+                <div style={{ display: "flex", gap: "14px", flexWrap: "wrap", fontSize: "13px", color: "#7A0C2E", fontWeight: "700" }}>
+                  {aboutUs.location && <span>📍 {aboutUs.location}</span>}
+                  {aboutUs.establishedYear && <span>• Est. {aboutUs.establishedYear}</span>}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <FounderPhotoFrame
+                src={aboutUs.storyImage}
+                alt="LIORA Early Business & Operations"
+                ratio="3 / 2"
+                slotLabel="Our Story · Authentic Operations Photo (3:2)"
+                isPortrait={false}
+                editable={editable}
+                onUploadClick={() => onUploadMainPhoto && onUploadMainPhoto("storyImage")}
+                rounded="12px"
+              />
             </div>
           </div>
-        </div>
-      </section>
 
-      {/* 02 · MISSION & VISION */}
-      <section style={{ maxWidth: "1160px", margin: "0 auto", padding: "54px 20px 24px" }}>
-        <div style={{ textAlign: "center", maxWidth: "700px", margin: "0 auto 30px" }}>
-          <span
-            style={{
-              display: "inline-block",
-              background: "#FCECEF",
-              color: "#800F35",
-              border: "1px solid #E8B8C5",
-              fontSize: "12px",
-              fontWeight: "800",
-              letterSpacing: "1.4px",
-              padding: "5px 15px",
-              borderRadius: "999px",
-              textTransform: "uppercase",
-              marginBottom: "12px",
-            }}
-          >
-            02 · Mission &amp; Vision
-          </span>
-          <h2
-            className="jt-luxury-serif"
-            style={{ margin: 0, fontSize: "clamp(28px, 3.6vw, 36px)", fontWeight: "800", color: "#800F35", lineHeight: 1.25 }}
-          >
-            আমাদের লক্ষ্য ও স্বপ্ন
-          </h2>
-        </div>
-
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
-            gap: "22px",
-          }}
-        >
-          <div
-            style={{
-              background: "#FFFFFF",
-              border: "1.5px solid #E8B8C5",
-              borderRadius: "22px",
-              padding: "28px 30px",
-              boxShadow: "0 10px 28px rgba(128, 15, 53, 0.05)",
-            }}
-          >
-            <div style={{ fontSize: "12px", fontWeight: "800", color: "#800F35", letterSpacing: "1.2px", textTransform: "uppercase", marginBottom: "8px" }}>
-              Our Mission · আমাদের লক্ষ্য
-            </div>
-            <h3 className="jt-luxury-serif" style={{ margin: "0 0 10px", fontSize: "20px", fontWeight: "800", color: "#3D3035" }}>
-              Authenticity In Every Bottle
-            </h3>
-            <p style={{ margin: 0, fontSize: "15.5px", color: "#3D3035", lineHeight: 1.72 }}>
-              {aboutUs.mission}
-            </p>
-          </div>
-
-          <div
-            style={{
-              background: "linear-gradient(135deg, #FCECEF 0%, #FFFFFF 100%)",
-              border: "1.5px solid #E8B8C5",
-              borderRadius: "22px",
-              padding: "28px 30px",
-              boxShadow: "0 10px 28px rgba(128, 15, 53, 0.05)",
-            }}
-          >
-            <div style={{ fontSize: "12px", fontWeight: "800", color: "#800F35", letterSpacing: "1.2px", textTransform: "uppercase", marginBottom: "8px" }}>
-              Our Vision · আমাদের স্বপ্ন
-            </div>
-            <h3 className="jt-luxury-serif" style={{ margin: "0 0 10px", fontSize: "20px", fontWeight: "800", color: "#3D3035" }}>
-              Trusted Beauty Destination
-            </h3>
-            <p style={{ margin: 0, fontSize: "15.5px", color: "#3D3035", lineHeight: 1.72 }}>
-              {aboutUs.vision}
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* 03 · OUR PROMISE — TRUST & AUTHENTICITY */}
-      <section style={{ maxWidth: "1160px", margin: "0 auto", padding: "40px 20px 44px" }}>
-        <div
-          style={{
-            background: "#FFFFFF",
-            border: "1.5px solid #E8B8C5",
-            borderRadius: "28px",
-            padding: "clamp(26px, 4vw, 44px)",
-            boxShadow: "0 14px 36px rgba(128, 15, 53, 0.06)",
-          }}
-        >
-          <div style={{ textAlign: "center", maxWidth: "700px", margin: "0 auto 30px" }}>
-            <span
-              style={{
-                display: "inline-block",
-                background: "#FCECEF",
-                color: "#800F35",
-                border: "1px solid #E8B8C5",
-                fontSize: "12px",
-                fontWeight: "800",
-                letterSpacing: "1.4px",
-                padding: "5px 15px",
-                borderRadius: "999px",
-                textTransform: "uppercase",
-                marginBottom: "12px",
-              }}
-            >
-              03 · Our Promise
-            </span>
-            <h2
-              className="jt-luxury-serif"
-              style={{ margin: "0 0 10px", fontSize: "clamp(28px, 3.6vw, 36px)", fontWeight: "800", color: "#800F35" }}
-            >
-              কেন LIORA-কে বিশ্বাস করবেন?
-            </h2>
-            <p style={{ margin: 0, fontSize: "15.5px", color: "#3D3035", lineHeight: 1.7 }}>
-              আমরা কেবল সেই প্রতিশ্রুতিগুলোই দিই যা প্রতিদিন প্রতিটি অর্ডারে বাস্তবে পূরণ করি।
-            </p>
-          </div>
-
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(235px, 1fr))",
-              gap: "18px",
-            }}
-          >
-            {TRUST_PILLARS.map((item) => (
+          {/* Chronological Timeline Stages */}
+          <div className="about-timeline-grid" style={{ marginBottom: aboutUs.groupPhoto || editable ? "36px" : 0 }}>
+            {journey.map((j, idx) => (
               <div
-                key={item.step}
+                key={j.id || idx}
                 style={{
-                  background: "#FFF9FA",
-                  border: "1px solid #E8B8C5",
-                  borderRadius: "18px",
-                  padding: "22px 20px",
+                  background: "#FFFFFF",
+                  border: "1px solid #EFE0E5",
+                  borderRadius: "10px",
+                  padding: "22px",
                 }}
               >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
+                  <span style={{ fontFamily: "var(--font-playfair), Georgia, serif", fontSize: "20px", fontWeight: "700", color: "#7A0C2E" }}>
+                    {j.step || String(idx + 1).padStart(2, "0")}
+                  </span>
+                  {j.year && (
+                    <span style={{ fontSize: "11px", fontWeight: "700", color: "#777777", textTransform: "uppercase", letterSpacing: "1px" }}>
+                      {j.year}
+                    </span>
+                  )}
+                </div>
+                <h3 style={{ margin: "0 0 8px", fontFamily: "var(--font-playfair), Georgia, serif", fontSize: "18.5px", color: "#252525" }}>
+                  {j.title}
+                </h3>
+                <p style={{ margin: 0, fontSize: "14px", lineHeight: 1.7, color: "#555555" }}>
+                  {j.description}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          {/* Optional Group Photo (16:9 / 8:5) */}
+          {(aboutUs.groupPhoto || editable) && (
+            <div style={{ background: "#FFFFFF", border: "1px solid #EFE0E5", borderRadius: "14px", padding: "18px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px", flexWrap: "wrap", gap: "8px" }}>
+                <div style={{ fontSize: "12px", fontWeight: "700", color: "#7A0C2E", textTransform: "uppercase", letterSpacing: "1.2px" }}>
+                  {aboutUs.groupPhotoCaption || "LIORA Beauty & Wear — Founding Team"}
+                </div>
+                {editable && (
+                  <span style={{ fontSize: "11.5px", color: "#777777" }}>
+                    4 জন ফাউন্ডারের গ্রুপ ছবি (16:9) এখান থেকে আপলোড করুন
+                  </span>
+                )}
+              </div>
+              <FounderPhotoFrame
+                src={aboutUs.groupPhoto}
+                alt="LIORA Four Founders Group Photo"
+                ratio="16 / 9"
+                slotLabel="Four Founders Group Photograph (16:9)"
+                isPortrait={false}
+                editable={editable}
+                onUploadClick={() => onUploadMainPhoto && onUploadMainPhoto("groupPhoto")}
+                rounded="10px"
+              />
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* 4. MEET OUR FOUNDERS — LEADERSHIP INTRODUCTION */}
+      <TeamSpotlightSection
+        aboutUs={aboutUs}
+        compact={false}
+        editable={editable}
+        onEditSection={onEditSection}
+        onSelectFounder={onSelectFounder}
+        onUploadFounderPhoto={onUploadFounderPhoto}
+      />
+
+      {/* 5. MISSION, VISION & CORE VALUES */}
+      <section style={{ padding: "clamp(48px, 6vw, 84px) 20px", background: "#FFFFFF", borderBottom: "1px solid #F3E6EA" }}>
+        <div style={{ maxWidth: "1180px", margin: "0 auto" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: "12px", marginBottom: "28px" }}>
+            <div>
+              <div style={{ fontSize: "11.5px", fontWeight: "700", letterSpacing: "2px", textTransform: "uppercase", color: "#7A0C2E", marginBottom: "8px" }}>
+                PURPOSE & PRINCIPLES
+              </div>
+              <h2 style={{ margin: 0, fontFamily: "var(--font-playfair), Georgia, serif", fontSize: "clamp(26px, 3.6vw, 38px)", color: "#252525" }}>
+                Mission, Vision & Core Values
+              </h2>
+            </div>
+            <InlineEditBtn editable={editable} onClick={() => onEditSection && onEditSection("mission_vision")} />
+          </div>
+
+          {/* Two separate Mission & Vision blocks */}
+          <div className="about-two-col" style={{ marginBottom: "28px" }}>
+            <div style={{ background: "#FFF0F5", border: "1px solid #EFE0E5", borderRadius: "12px", padding: "28px" }}>
+              <div style={{ fontSize: "11px", fontWeight: "700", letterSpacing: "1.8px", textTransform: "uppercase", color: "#7A0C2E", marginBottom: "10px" }}>
+                OUR MISSION · আমাদের লক্ষ্য
+              </div>
+              <p style={{ margin: 0, fontSize: "16px", lineHeight: 1.8, color: "#252525" }}>
+                {aboutUs.mission}
+              </p>
+            </div>
+
+            <div style={{ background: "#FFF0F5", border: "1px solid #EFE0E5", borderRadius: "12px", padding: "28px" }}>
+              <div style={{ fontSize: "11px", fontWeight: "700", letterSpacing: "1.8px", textTransform: "uppercase", color: "#7A0C2E", marginBottom: "10px" }}>
+                OUR VISION · আমাদের স্বপ্ন
+              </div>
+              <p style={{ margin: 0, fontSize: "16px", lineHeight: 1.8, color: "#252525" }}>
+                {aboutUs.vision}
+              </p>
+            </div>
+          </div>
+
+          {/* Third block: 6 Core Values */}
+          <div>
+            <div style={{ fontSize: "12px", fontWeight: "700", letterSpacing: "1.6px", textTransform: "uppercase", color: "#7A0C2E", marginBottom: "14px" }}>
+              CORE VALUES
+            </div>
+            <div className="about-three-col">
+              {coreValues.map((cv, idx) => (
                 <div
-                  className="jt-luxury-serif"
+                  key={cv.id || idx}
                   style={{
-                    fontSize: "24px",
-                    fontWeight: "800",
-                    color: "#800F35",
-                    marginBottom: "10px",
+                    background: "#FFFFFF",
+                    border: "1px solid #EFE0E5",
+                    borderRadius: "10px",
+                    padding: "20px 22px",
                   }}
                 >
-                  {item.step}
+                  <div style={{ fontSize: "11px", fontWeight: "700", color: "#7A0C2E", marginBottom: "6px" }}>
+                    {String(idx + 1).padStart(2, "0")}
+                  </div>
+                  <h3 style={{ margin: "0 0 8px", fontFamily: "var(--font-playfair), Georgia, serif", fontSize: "19px", color: "#252525" }}>
+                    {cv.title}
+                  </h3>
+                  <p style={{ margin: 0, fontSize: "14px", lineHeight: 1.65, color: "#555555" }}>
+                    {cv.description}
+                  </p>
                 </div>
-                <h3 style={{ margin: "0 0 4px", fontSize: "18px", fontWeight: "800", color: "#3D3035", lineHeight: 1.35 }}>
-                  {item.title}
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 6. OUR COMMITMENT */}
+      <section style={{ padding: "clamp(48px, 6vw, 84px) 20px", background: "#FFF9FB", borderBottom: "1px solid #EFE0E5" }}>
+        <div style={{ maxWidth: "1180px", margin: "0 auto" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: "12px", marginBottom: "30px" }}>
+            <div style={{ maxWidth: "700px" }}>
+              <div style={{ fontSize: "11.5px", fontWeight: "700", letterSpacing: "2px", textTransform: "uppercase", color: "#7A0C2E", marginBottom: "8px" }}>
+                {aboutUs.commitmentLabel || "OUR COMMITMENT"}
+              </div>
+              <h2 style={{ margin: "0 0 10px", fontFamily: "var(--font-playfair), Georgia, serif", fontSize: "clamp(26px, 3.6vw, 38px)", color: "#252525" }}>
+                {aboutUs.commitmentHeading}
+              </h2>
+              <p style={{ margin: 0, fontSize: "15.5px", lineHeight: 1.75, color: "#666666" }}>
+                {aboutUs.commitmentIntro}
+              </p>
+            </div>
+            <InlineEditBtn editable={editable} onClick={() => onEditSection && onEditSection("commitment")} />
+          </div>
+
+          <div className="about-three-col">
+            {commitments.map((cm, idx) => (
+              <div
+                key={cm.id || idx}
+                style={{
+                  background: "#FFFFFF",
+                  border: "1px solid #EFE0E5",
+                  borderRadius: "10px",
+                  padding: "22px",
+                }}
+              >
+                <div style={{ width: "28px", height: "2px", background: "#7A0C2E", marginBottom: "14px" }} />
+                <h3 style={{ margin: "0 0 8px", fontFamily: "var(--font-playfair), Georgia, serif", fontSize: "18.5px", color: "#252525" }}>
+                  {cm.title}
                 </h3>
-                <div style={{ fontSize: "13px", fontWeight: "700", color: "#800F35", marginBottom: "8px" }}>
-                  {item.bnTitle}
-                </div>
-                <p style={{ margin: 0, fontSize: "15px", color: "#3D3035", lineHeight: 1.65 }}>
-                  {item.desc}
+                <p style={{ margin: 0, fontSize: "14px", lineHeight: 1.7, color: "#555555" }}>
+                  {cm.description}
                 </p>
               </div>
             ))}
@@ -406,186 +468,107 @@ export default function AboutUsExperience({
         </div>
       </section>
 
-      {/* 04 · OUR PEOPLE — MEET THE TEAM */}
-      <TeamSpotlightSection aboutUs={aboutUs} compact={false} />
-
-      {/* 05 · OUR JOURNEY — MILESTONES */}
-      {journey.length > 0 && (
-        <section
-          style={{
-            background: "linear-gradient(180deg, #FCECEF 0%, #FFF9FA 100%)",
-            borderTop: "1px solid #E8B8C5",
-            borderBottom: "1px solid #E8B8C5",
-            padding: "54px 20px",
-          }}
-        >
-          <div style={{ maxWidth: "1160px", margin: "0 auto" }}>
-            <div style={{ textAlign: "center", maxWidth: "700px", margin: "0 auto 34px" }}>
-              <span
+      {/* 7. CLOSING BRAND STATEMENT */}
+      <section style={{ padding: "clamp(56px, 7vw, 96px) 20px", background: "#7A0C2E", color: "#FFFFFF" }}>
+        <div style={{ maxWidth: "880px", margin: "0 auto", textAlign: "center" }}>
+          <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: "12px", marginBottom: "16px", flexWrap: "wrap" }}>
+            <span style={{ fontSize: "11.5px", fontWeight: "700", letterSpacing: "2px", textTransform: "uppercase", color: "#FFD8E4" }}>
+              LIORA BEAUTY & WEAR
+            </span>
+            {editable && (
+              <button
+                type="button"
+                onClick={() => onEditSection && onEditSection("closing")}
                 style={{
-                  display: "inline-block",
                   background: "#FFFFFF",
-                  color: "#800F35",
-                  border: "1px solid #E8B8C5",
+                  color: "#7A0C2E",
+                  border: "none",
+                  padding: "5px 12px",
+                  borderRadius: "6px",
                   fontSize: "12px",
-                  fontWeight: "800",
-                  letterSpacing: "1.4px",
-                  padding: "5px 15px",
-                  borderRadius: "999px",
-                  textTransform: "uppercase",
-                  marginBottom: "12px",
-                }}
-              >
-                05 · Our Journey
-              </span>
-              <h2
-                className="jt-luxury-serif"
-                style={{ margin: "0 0 10px", fontSize: "clamp(28px, 3.6vw, 36px)", fontWeight: "800", color: "#800F35" }}
-              >
-                আমাদের পথচলা
-              </h2>
-              <p style={{ margin: 0, fontSize: "15.5px", color: "#3D3035", lineHeight: 1.7 }}>
-                প্রতিষ্ঠা থেকে শুরু করে দেশব্যাপী বিশ্বস্ত বিউটি ডেলিভারি নেটওয়ার্ক গড়ে তোলার প্রতিটি ধাপ।
-              </p>
-            </div>
-
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
-                gap: "18px",
-              }}
-            >
-              {journey.map((item, idx) => (
-                <div
-                  key={item.id || idx}
-                  style={{
-                    background: "#FFFFFF",
-                    border: "1.5px solid #E8B8C5",
-                    borderRadius: "20px",
-                    padding: "24px 22px",
-                    boxShadow: "0 8px 22px rgba(128, 15, 53, 0.05)",
-                  }}
-                >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
-                    <span
-                      className="jt-luxury-serif"
-                      style={{ fontSize: "22px", fontWeight: "800", color: "#800F35" }}
-                    >
-                      {item.step || String(idx + 1).padStart(2, "0")}
-                    </span>
-                    <span
-                      style={{
-                        background: "#FCECEF",
-                        color: "#800F35",
-                        padding: "4px 10px",
-                        borderRadius: "999px",
-                        fontSize: "12px",
-                        fontWeight: "700",
-                      }}
-                    >
-                      {item.year}
-                    </span>
-                  </div>
-                  <h3 style={{ margin: "0 0 8px", fontSize: "18px", fontWeight: "800", color: "#3D3035" }}>
-                    {item.title}
-                  </h3>
-                  <p style={{ margin: 0, fontSize: "15px", color: "#3D3035", lineHeight: 1.65 }}>
-                    {item.description}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* 06 · CUSTOMER CONNECTION — VERIFIED REVIEWS & CTA */}
-      <section style={{ padding: "48px 0 64px" }}>
-        <div style={{ maxWidth: "1160px", margin: "0 auto 12px", padding: "0 20px", textAlign: "center" }}>
-          <span
-            style={{
-              display: "inline-block",
-              background: "#FCECEF",
-              color: "#800F35",
-              border: "1px solid #E8B8C5",
-              fontSize: "12px",
-              fontWeight: "800",
-              letterSpacing: "1.4px",
-              padding: "5px 15px",
-              borderRadius: "999px",
-              textTransform: "uppercase",
-            }}
-          >
-            06 · Customer Connection
-          </span>
-        </div>
-
-        <CustomerLove />
-
-        {/* Shop Our Collection Editorial Banner */}
-        <div style={{ maxWidth: "1160px", margin: "28px auto 0", padding: "0 20px" }}>
-          <div
-            style={{
-              background: "linear-gradient(135deg, #800F35 0%, #5c0925 100%)",
-              color: "#FFFFFF",
-              borderRadius: "28px",
-              padding: "clamp(28px, 4vw, 48px) clamp(22px, 4vw, 44px)",
-              textAlign: "center",
-              boxShadow: "0 20px 46px rgba(128, 15, 53, 0.25)",
-            }}
-          >
-            <h2
-              className="jt-luxury-serif"
-              style={{ margin: "0 0 12px", fontSize: "clamp(26px, 3.6vw, 36px)", fontWeight: "800", color: "#FFFFFF" }}
-            >
-              আপনার সৌন্দর্যের যাত্রায় LIORA
-            </h2>
-            <p
-              style={{
-                margin: "0 auto 26px",
-                maxWidth: "660px",
-                fontSize: "15.5px",
-                color: "#FCECEF",
-                lineHeight: 1.72,
-              }}
-            >
-              স্কিনকেয়ার, মেকআপ কিংবা ফ্যাশন—আসল পণ্যের নিশ্চয়তা নিয়ে আজই বেছে নিন আপনার পছন্দের কালেকশন।
-            </p>
-            <div style={{ display: "flex", justifyContent: "center", gap: "14px", flexWrap: "wrap" }}>
-              <Link
-                href="/products"
-                style={{
-                  background: "#FFFFFF",
-                  color: "#800F35",
-                  padding: "13px 28px",
-                  borderRadius: "999px",
-                  fontWeight: "800",
-                  fontSize: "15px",
-                  textDecoration: "none",
-                }}
-              >
-                Shop Our Collection →
-              </Link>
-              <Link
-                href="/contact"
-                style={{
-                  background: "transparent",
-                  color: "#FFFFFF",
-                  border: "1.5px solid #E8B8C5",
-                  padding: "13px 26px",
-                  borderRadius: "999px",
                   fontWeight: "700",
-                  fontSize: "15px",
-                  textDecoration: "none",
+                  cursor: "pointer",
                 }}
               >
-                Contact Our Team
-              </Link>
-            </div>
+                ✏️ Edit Closing
+              </button>
+            )}
           </div>
+
+          <h2
+            style={{
+              margin: "0 0 18px",
+              fontFamily: "var(--font-playfair), Georgia, serif",
+              fontSize: "clamp(28px, 4vw, 44px)",
+              fontWeight: "700",
+              lineHeight: 1.25,
+              color: "#FFFFFF",
+            }}
+          >
+            “{aboutUs.closingHeadline || "Beauty Deserves Authenticity. Trust Deserves Commitment."}”
+          </h2>
+
+          <p
+            style={{
+              margin: "0 auto 30px",
+              maxWidth: "620px",
+              fontSize: "16px",
+              lineHeight: 1.75,
+              color: "#FFE5EE",
+            }}
+          >
+            {aboutUs.closingText}
+          </p>
+
+          <Link
+            href="/products"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "8px",
+              padding: "14px 30px",
+              background: "#FFFFFF",
+              color: "#7A0C2E",
+              borderRadius: "8px",
+              fontSize: "14.5px",
+              fontWeight: "700",
+              textDecoration: "none",
+            }}
+          >
+            {aboutUs.closingCtaLabel || "Explore Collection"} →
+          </Link>
         </div>
       </section>
+
+      <style jsx>{`
+        .about-two-col {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: clamp(26px, 5vw, 56px);
+          align-items: center;
+        }
+        .about-timeline-grid,
+        .about-three-col {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 20px;
+        }
+        @media (max-width: 960px) {
+          .about-two-col {
+            grid-template-columns: 1fr;
+          }
+          .about-timeline-grid,
+          .about-three-col {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+        }
+        @media (max-width: 620px) {
+          .about-timeline-grid,
+          .about-three-col {
+            grid-template-columns: 1fr;
+          }
+        }
+      `}</style>
     </main>
   );
 }

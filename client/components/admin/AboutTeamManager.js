@@ -1,17 +1,47 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import Link from "next/link";
-import { API_BASE_URL, getAuthHeaders, getImageUrl } from "@/lib/api";
+import AboutUsExperience from "@/components/AboutUsExperience";
+import FounderProfileView from "@/components/FounderProfileView";
+import { API_BASE_URL, getAuthHeaders } from "@/lib/api";
 import { uploadToCloudinary } from "@/lib/cloudinary";
-import { DEFAULT_ABOUT_US, normalizeAboutUs } from "@/lib/aboutDefaults";
+import { DEFAULT_ABOUT_US, normalizeAboutUs, createFounderSlug } from "@/lib/aboutDefaults";
+
+const inputStyle = {
+  width: "100%",
+  padding: "9px 12px",
+  borderRadius: "8px",
+  border: "1px solid #cbd5e1",
+  fontSize: "13.5px",
+  color: "#0f172a",
+  boxSizing: "border-box",
+  fontFamily: "inherit",
+};
+
+const labelStyle = {
+  display: "block",
+  fontSize: "12px",
+  fontWeight: "700",
+  color: "#334155",
+  marginBottom: "5px",
+};
 
 export default function AboutTeamManager({ siteSettings, onUpdateSettings }) {
   const [aboutUs, setAboutUs] = useState(DEFAULT_ABOUT_US);
-  const [activeMemberIdx, setActiveMemberIdx] = useState(0);
-  const [uploadingKey, setUploadingKey] = useState("");
+  // 'main' | 'founder:0' | 'founder:1' | 'founder:2' | 'founder:3'
+  const [viewMode, setViewMode] = useState("main");
   const [saving, setSaving] = useState(false);
+  const [uploadingLabel, setUploadingLabel] = useState("");
   const [notice, setNotice] = useState(null);
+
+  // Active inline section editor modal state
+  // { type: 'main'|'founder', section: string, founderIdx?: number, draft: object }
+  const [editModal, setEditModal] = useState(null);
+
+  // Hidden file input for 1-click photo upload on any photo slot
+  const fileInputRef = useRef(null);
+  const pendingUploadTargetRef = useRef(null);
 
   useEffect(() => {
     if (siteSettings?.aboutUs) {
@@ -26,646 +56,1480 @@ export default function AboutTeamManager({ siteSettings, onUpdateSettings }) {
     }
   }, [siteSettings]);
 
-  const members = aboutUs.teamMembers || [];
-  const activeMember = members[activeMemberIdx] || members[0];
-
-  const updateMemberField = (idx, field, val) => {
-    setAboutUs((prev) => ({
-      ...prev,
-      teamMembers: prev.teamMembers.map((m, i) => (i === idx ? { ...m, [field]: val } : m)),
-    }));
-  };
-
-  const handleAvatarUpload = async (idx, file) => {
-    if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      setNotice({ type: "error", text: "শুধুমাত্র JPG / PNG / WEBP ছবি আপলোড করুন।" });
-      return;
-    }
-    try {
-      setUploadingKey(`avatar-${idx}`);
-      setNotice({ type: "info", text: "⏳ প্রোফাইল ছবি আপলোড হচ্ছে..." });
-      const url = await uploadToCloudinary(file);
-      updateMemberField(idx, "avatar", url);
-      setNotice({ type: "success", text: "✅ প্রোফাইল ছবি আপলোড সম্পন্ন! লাইভ করতে Save বাটনে চাপ দিন।" });
-    } catch (err) {
-      setNotice({ type: "error", text: "আপলোড ব্যর্থ: " + err.message });
-    } finally {
-      setUploadingKey("");
-    }
-  };
-
-  const handleGalleryUpload = async (memberIdx, files, replaceIndex = null) => {
-    const fileList = Array.from(files || []).filter((f) => f.type?.startsWith("image/"));
-    if (fileList.length === 0) return;
-
-    const currentGallery = members[memberIdx]?.gallery || [];
-    if (replaceIndex === null && currentGallery.length >= 5) {
-      setNotice({ type: "error", text: "প্রতি সদস্যের জন্য সর্বোচ্চ ৫টি স্টোরি ছবি রাখা যাবে।" });
-      return;
-    }
-
-    try {
-      setUploadingKey(replaceIndex !== null ? `gal-${memberIdx}-${replaceIndex}` : `gal-add-${memberIdx}`);
-      setNotice({ type: "info", text: "⏳ স্টোরি ছবি আপলোড হচ্ছে..." });
-
-      if (replaceIndex !== null) {
-        const url = await uploadToCloudinary(fileList[0]);
-        setAboutUs((prev) => ({
-          ...prev,
-          teamMembers: prev.teamMembers.map((m, i) => {
-            if (i !== memberIdx) return m;
-            const nextGal = [...(m.gallery || [])];
-            nextGal[replaceIndex] = { ...nextGal[replaceIndex], image: url };
-            return { ...m, gallery: nextGal };
-          }),
-        }));
-      } else {
-        const remainingSlots = Math.max(0, 5 - currentGallery.length);
-        const filesToUpload = fileList.slice(0, remainingSlots);
-        const uploadedUrls = [];
-        for (const f of filesToUpload) {
-          uploadedUrls.push(await uploadToCloudinary(f));
-        }
-        setAboutUs((prev) => ({
-          ...prev,
-          teamMembers: prev.teamMembers.map((m, i) => {
-            if (i !== memberIdx) return m;
-            const additions = uploadedUrls.map((url, k) => ({
-              id: `g-${Date.now()}-${k}`,
-              image: url,
-              caption: "",
-              story: "",
-            }));
-            return { ...m, gallery: [...(m.gallery || []), ...additions].slice(0, 5) };
-          }),
-        }));
-      }
-
-      setNotice({ type: "success", text: "✅ স্টোরি ছবি আপলোড সম্পন্ন! নিচে ছবির গল্প লিখে Save করুন।" });
-    } catch (err) {
-      setNotice({ type: "error", text: "আপলোড ব্যর্থ: " + err.message });
-    } finally {
-      setUploadingKey("");
-    }
-  };
-
-  const updateGalleryItem = (memberIdx, gIdx, field, val) => {
-    setAboutUs((prev) => ({
-      ...prev,
-      teamMembers: prev.teamMembers.map((m, i) => {
-        if (i !== memberIdx) return m;
-        const nextGal = (m.gallery || []).map((g, gi) => (gi === gIdx ? { ...g, [field]: val } : g));
-        return { ...m, gallery: nextGal };
-      }),
-    }));
-  };
-
-  const removeGalleryItem = (memberIdx, gIdx) => {
-    setAboutUs((prev) => ({
-      ...prev,
-      teamMembers: prev.teamMembers.map((m, i) => {
-        if (i !== memberIdx) return m;
-        return { ...m, gallery: (m.gallery || []).filter((_, gi) => gi !== gIdx) };
-      }),
-    }));
-  };
-
-  const addGallerySlot = (memberIdx) => {
-    const cur = members[memberIdx]?.gallery || [];
-    if (cur.length >= 5) return;
-    setAboutUs((prev) => ({
-      ...prev,
-      teamMembers: prev.teamMembers.map((m, i) => {
-        if (i !== memberIdx) return m;
-        return {
-          ...m,
-          gallery: [...(m.gallery || []), { id: `g-${Date.now()}`, image: "", caption: "", story: "" }],
-        };
-      }),
-    }));
-  };
-
-  const handleHeroImageUpload = async (file) => {
-    if (!file || !file.type.startsWith("image/")) {
-      setNotice({ type: "error", text: "শুধুমাত্র JPG / PNG / WEBP ছবি আপলোড করুন।" });
-      return;
-    }
-    try {
-      setUploadingKey("hero-image");
-      setNotice({ type: "info", text: "⏳ Hero Brand Story ছবি আপলোড হচ্ছে..." });
-      const url = await uploadToCloudinary(file);
-      setAboutUs((prev) => ({ ...prev, heroImage: url }));
-      setNotice({ type: "success", text: "✅ Hero ছবি আপলোড সম্পন্ন! লাইভ করতে Save বাটনে চাপ দিন।" });
-    } catch (err) {
-      setNotice({ type: "error", text: "আপলোড ব্যর্থ: " + err.message });
-    } finally {
-      setUploadingKey("");
-    }
-  };
-
-  const updateJourneyField = (jIdx, field, val) => {
-    setAboutUs((prev) => ({
-      ...prev,
-      journey: (prev.journey || []).map((j, idx) => (idx === jIdx ? { ...j, [field]: val } : j)),
-    }));
-  };
-
-  const handleSave = async () => {
+  const persistAboutUs = async (nextData, successText = "✅ সব পরিবর্তন সেভ ও লাইভ হয়েছে!") => {
     try {
       setSaving(true);
       setNotice(null);
       const res = await fetch(`${API_BASE_URL}/api/settings`, {
         method: "PUT",
-        headers: getAuthHeaders(),
-        body: JSON.stringify({ aboutUs }),
+        headers: {
+          ...getAuthHeaders(),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ aboutUs: nextData }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || "সেভ ব্যর্থ হয়েছে");
+      const normalized = normalizeAboutUs(data.aboutUs || nextData);
+      setAboutUs(normalized);
       if (onUpdateSettings) onUpdateSettings(data);
-      setNotice({ type: "success", text: "✅ About Us ও ৪ জন মেম্বারের সব তথ্য ও ছবির গল্প সেভ ও লাইভ হয়ে গেছে!" });
+      setNotice({ type: "success", text: successText });
+      return true;
     } catch (err) {
       setNotice({ type: "error", text: "সেভ হয়নি: " + err.message });
+      return false;
     } finally {
       setSaving(false);
     }
   };
 
+  // Trigger file picker for main or founder photo slot
+  const triggerPhotoUpload = (target) => {
+    pendingUploadTargetRef.current = target;
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+      fileInputRef.current.click();
+    }
+  };
+
+  const handleFileSelected = async (e) => {
+    const file = e.target.files?.[0];
+    const target = pendingUploadTargetRef.current;
+    if (!file || !target) return;
+
+    if (!file.type?.startsWith("image/")) {
+      setNotice({ type: "error", text: "শুধুমাত্র JPG / PNG / WEBP ছবি আপলোড করুন।" });
+      return;
+    }
+
+    try {
+      setUploadingLabel("⏳ ছবি আপলোড হচ্ছে...");
+      const url = await uploadToCloudinary(file);
+      let nextData = aboutUs;
+
+      if (target.scope === "main") {
+        nextData = { ...aboutUs, [target.field]: url };
+      } else if (target.scope === "founder") {
+        nextData = {
+          ...aboutUs,
+          teamMembers: aboutUs.teamMembers.map((m, i) =>
+            i === target.founderIdx ? { ...m, [target.field]: url } : m
+          ),
+        };
+      }
+
+      setAboutUs(nextData);
+      await persistAboutUs(nextData, "✅ ছবি সফলভাবে আপলোড এবং লাইভ সেভ হয়েছে!");
+    } catch (err) {
+      setNotice({ type: "error", text: "ছবি আপলোড ব্যর্থ: " + err.message });
+    } finally {
+      setUploadingLabel("");
+      pendingUploadTargetRef.current = null;
+    }
+  };
+
+  // Open Inline Section Edit Modal for Main About Us
+  const handleEditMainSection = (sectionKey) => {
+    if (sectionKey.startsWith("founder_card:")) {
+      const fIdx = Number(sectionKey.split(":")[1] || 0);
+      handleEditFounderSection(fIdx, "identity");
+      return;
+    }
+    setEditModal({
+      type: "main",
+      section: sectionKey,
+      draft: JSON.parse(JSON.stringify(aboutUs)),
+    });
+  };
+
+  // Open Inline Section Edit Modal for Founder Profile
+  const handleEditFounderSection = (founderIdx, sectionKey) => {
+    const member = aboutUs.teamMembers[founderIdx];
+    if (!member) return;
+    setEditModal({
+      type: "founder",
+      section: sectionKey,
+      founderIdx,
+      draft: JSON.parse(JSON.stringify(member)),
+    });
+  };
+
+  const handleSaveModal = async (e) => {
+    e.preventDefault();
+    if (!editModal) return;
+
+    let nextData = aboutUs;
+    if (editModal.type === "main") {
+      nextData = normalizeAboutUs(editModal.draft);
+    } else {
+      const idx = editModal.founderIdx;
+      const updatedMember = {
+        ...editModal.draft,
+        slug: editModal.draft.slug || createFounderSlug(editModal.draft.name, idx),
+      };
+      nextData = normalizeAboutUs({
+        ...aboutUs,
+        teamMembers: aboutUs.teamMembers.map((m, i) => (i === idx ? updatedMember : m)),
+      });
+    }
+
+    const ok = await persistAboutUs(nextData);
+    if (ok) {
+      setEditModal(null);
+    }
+  };
+
+  const activeFounderIdx = viewMode.startsWith("founder:") ? Number(viewMode.split(":")[1] || 0) : null;
+  const activeFounder = activeFounderIdx !== null ? aboutUs.teamMembers[activeFounderIdx] : null;
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-      {/* Top Bar */}
+    <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+      {/* Hidden Global Image Uploader */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        style={{ display: "none" }}
+        onChange={handleFileSelected}
+      />
+
+      {/* Sticky Visual Editor Control Bar */}
       <div
         style={{
-          background: "linear-gradient(135deg, #fff1f2 0%, #ffffff 100%)",
-          border: "1.5px solid #fecdd3",
-          borderRadius: 16,
-          padding: "18px 22px",
+          background: "#FFFFFF",
+          border: "1.5px solid #EBD4DC",
+          borderRadius: "14px",
+          padding: "14px 18px",
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
           flexWrap: "wrap",
-          gap: 12,
+          gap: "12px",
+          boxShadow: "0 4px 16px rgba(122, 12, 46, 0.06)",
         }}
       >
         <div>
-          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 900, color: "#be123c" }}>
-            👥 About Us & ৪ মেম্বারের প্রোফাইল + ফটো স্টোরি ম্যানেজার
-          </h2>
-          <p style={{ margin: "3px 0 0", fontSize: 12.5, color: "#475569" }}>
-            ব্র্যান্ড স্টোরি, ৪ জন মেম্বারের বিস্তারিত, ব্যক্তিগত গল্প এবং প্রত্যেকের ৪–৫টি ছবি ও ছবির নিচের ছোট গল্প এখান থেকে আপলোড/এডিট করুন
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+            <span
+              style={{
+                background: "#7A0C2E",
+                color: "#FFFFFF",
+                fontSize: "11px",
+                fontWeight: "800",
+                padding: "3px 9px",
+                borderRadius: "999px",
+                letterSpacing: "0.5px",
+              }}
+            >
+              LIVE VISUAL EDITOR
+            </span>
+            <h2 style={{ margin: 0, fontSize: "16.5px", fontWeight: "800", color: "#252525" }}>
+              About Us ও ৪ ফাউন্ডারের লাইভ পেজ এডিটর
+            </h2>
+          </div>
+          <p style={{ margin: "3px 0 0", fontSize: "12px", color: "#64748b" }}>
+            লাইভ পেজের মতোই সবকিছু দেখুন—যে অংশ বা ছবি এডিট করতে চান তার পাশের <strong>“✏️ Edit”</strong> বা <strong>“📷 ছবি আপলোড”</strong> বাটনে ক্লিক করে সরাসরি সেভ করুন।
           </p>
         </div>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+
+        <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
           <Link
-            href="/about-us"
+            href={
+              activeFounder
+                ? `/about-us/${activeFounder.slug || createFounderSlug(activeFounder.name, activeFounderIdx)}`
+                : "/about-us"
+            }
             target="_blank"
             style={{
-              background: "#fff",
-              color: "#be123c",
-              border: "1.5px solid #fecdd3",
-              padding: "9px 16px",
-              borderRadius: 10,
-              fontSize: 12.5,
-              fontWeight: 800,
+              background: "#FFF0F5",
+              color: "#7A0C2E",
+              border: "1px solid #DFB4C3",
+              padding: "8px 14px",
+              borderRadius: "8px",
+              fontSize: "12px",
+              fontWeight: "700",
               textDecoration: "none",
             }}
           >
-            👁️ লাইভ /about-us পেজ দেখুন
+            👁️ লাইভ পেজ দেখুন ↗
           </Link>
           <button
             type="button"
             disabled={saving}
-            onClick={handleSave}
+            onClick={() => persistAboutUs(aboutUs)}
             style={{
-              background: "linear-gradient(135deg, #e11d48, #be123c)",
-              color: "#fff",
+              background: "#7A0C2E",
+              color: "#FFFFFF",
               border: "none",
-              padding: "10px 22px",
-              borderRadius: 10,
-              fontSize: 13,
-              fontWeight: 900,
+              padding: "9px 18px",
+              borderRadius: "8px",
+              fontSize: "12.5px",
+              fontWeight: "800",
               cursor: saving ? "not-allowed" : "pointer",
-              boxShadow: "0 4px 14px rgba(190, 18, 60, 0.25)",
             }}
           >
-            {saving ? "সেভ হচ্ছে..." : "💾 সব তথ্য সেভ করুন"}
+            {saving ? "⏳ সেভ হচ্ছে..." : "💾 সব সেভ করুন"}
           </button>
         </div>
       </div>
 
-      {notice && (
-        <div
+      {/* Page / Founder View Switcher */}
+      <div
+        style={{
+          display: "flex",
+          gap: "8px",
+          flexWrap: "wrap",
+          alignItems: "center",
+          background: "#FFF0F5",
+          border: "1px solid #EFE0E5",
+          borderRadius: "12px",
+          padding: "10px 14px",
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => setViewMode("main")}
           style={{
-            padding: "11px 16px",
-            borderRadius: 10,
-            fontSize: 13,
-            fontWeight: 700,
-            background: notice.type === "error" ? "#fef2f2" : notice.type === "info" ? "#eff6ff" : "#f0fdf4",
-            color: notice.type === "error" ? "#b91c1c" : notice.type === "info" ? "#1d4ed8" : "#15803d",
-            border: `1px solid ${notice.type === "error" ? "#fecaca" : notice.type === "info" ? "#bfdbfe" : "#bbf7d0"}`,
+            padding: "8px 14px",
+            borderRadius: "8px",
+            border: viewMode === "main" ? "1.5px solid #7A0C2E" : "1px solid #DFB4C3",
+            background: viewMode === "main" ? "#7A0C2E" : "#FFFFFF",
+            color: viewMode === "main" ? "#FFFFFF" : "#252525",
+            fontSize: "12.5px",
+            fontWeight: "700",
+            cursor: "pointer",
           }}
         >
-          {notice.text}
-        </div>
-      )}
+          📄 Main About Us Page
+        </button>
 
-      {/* Brand Story Card */}
-      <div style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: 14, padding: 18 }}>
-        <h3 style={{ margin: "0 0 12px", fontSize: 15, fontWeight: 900, color: "#0f172a" }}>
-          🌸 LIORA-র মূল ব্র্যান্ড স্টোরি, Hero Image ও তথ্য
-        </h3>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 12, marginBottom: 12, alignItems: "center", background: "#fff9fa", border: "1px solid #fecdd3", borderRadius: 12, padding: 12 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <div style={{ width: 96, height: 72, borderRadius: 10, overflow: "hidden", border: "1px solid #e8b8c5", background: "#fcecef", flexShrink: 0 }}>
-              {aboutUs.heroImage ? (
-                <img src={getImageUrl(aboutUs.heroImage)} alt="Hero Story" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-              ) : null}
-            </div>
-            <div>
-              <label style={{ display: "inline-block", background: "#800F35", color: "#fff", padding: "6px 12px", borderRadius: 8, fontSize: 11.5, fontWeight: 800, cursor: "pointer" }}>
-                {uploadingKey === "hero-image" ? "⏳ আপলোড হচ্ছে..." : "🖼️ Hero Image আপলোড"}
-                <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => handleHeroImageUpload(e.target.files?.[0])} />
-              </label>
-              <div style={{ fontSize: 11, color: "#64748b", marginTop: 4 }}>অথবা ডিফল্ট: /images/about-hero-story.jpg</div>
-            </div>
-          </div>
-          <div>
-            <label style={{ display: "block", fontSize: 12, fontWeight: 800, color: "#334155", marginBottom: 4 }}>Hero ট্যাগলাইন (Eyebrow)</label>
-            <input
-              type="text"
-              value={aboutUs.heroTagline || ""}
-              onChange={(e) => setAboutUs({ ...aboutUs, heroTagline: e.target.value })}
-              placeholder="Our Story · সৌন্দর্যের যাত্রা"
-              style={{ width: "100%", padding: "8px 12px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: 13, boxSizing: "border-box" }}
-            />
-          </div>
-        </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12, marginBottom: 12 }}>
-          <div>
-            <label style={{ display: "block", fontSize: 12, fontWeight: 800, color: "#334155", marginBottom: 4 }}>হেডলাইন (Headline)</label>
-            <input
-              type="text"
-              value={aboutUs.headline || ""}
-              onChange={(e) => setAboutUs({ ...aboutUs, headline: e.target.value })}
-              style={{ width: "100%", padding: "8px 12px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: 13, boxSizing: "border-box" }}
-            />
-          </div>
-          <div>
-            <label style={{ display: "block", fontSize: 12, fontWeight: 800, color: "#334155", marginBottom: 4 }}>অফিস / হাব ঠিকানা</label>
-            <input
-              type="text"
-              value={aboutUs.location || ""}
-              onChange={(e) => setAboutUs({ ...aboutUs, location: e.target.value })}
-              style={{ width: "100%", padding: "8px 12px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: 13, boxSizing: "border-box" }}
-            />
-          </div>
-        </div>
-        <div style={{ marginBottom: 12 }}>
-          <label style={{ display: "block", fontSize: 12, fontWeight: 800, color: "#334155", marginBottom: 4 }}>আমাদের গল্প (Brand Story)</label>
-          <textarea
-            rows={3}
-            value={aboutUs.story || ""}
-            onChange={(e) => setAboutUs({ ...aboutUs, story: e.target.value })}
-            style={{ width: "100%", padding: "8px 12px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: 13, boxSizing: "border-box" }}
-          />
-        </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12 }}>
-          <div>
-            <label style={{ display: "block", fontSize: 12, fontWeight: 800, color: "#334155", marginBottom: 4 }}>মিশন (Mission)</label>
-            <textarea
-              rows={2}
-              value={aboutUs.mission || ""}
-              onChange={(e) => setAboutUs({ ...aboutUs, mission: e.target.value })}
-              style={{ width: "100%", padding: "8px 12px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: 13, boxSizing: "border-box" }}
-            />
-          </div>
-          <div>
-            <label style={{ display: "block", fontSize: 12, fontWeight: 800, color: "#334155", marginBottom: 4 }}>ভিশন (Vision)</label>
-            <textarea
-              rows={2}
-              value={aboutUs.vision || ""}
-              onChange={(e) => setAboutUs({ ...aboutUs, vision: e.target.value })}
-              style={{ width: "100%", padding: "8px 12px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: 13, boxSizing: "border-box" }}
-            />
-          </div>
-        </div>
-      </div>
+        <span style={{ color: "#94a3b8", fontSize: "12px", margin: "0 4px" }}>| Founder Profiles:</span>
 
-      {/* Member Selector Tabs */}
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        {members.map((m, idx) => {
-          const isAct = activeMemberIdx === idx;
+        {(aboutUs.teamMembers || []).map((m, idx) => {
+          const isSelected = viewMode === `founder:${idx}`;
           return (
             <button
               key={m.id || idx}
               type="button"
-              onClick={() => setActiveMemberIdx(idx)}
+              onClick={() => setViewMode(`founder:${idx}`)}
               style={{
-                padding: "9px 16px",
-                borderRadius: 12,
-                border: isAct ? "2px solid #be123c" : "1px solid #cbd5e1",
-                background: isAct ? "#be123c" : "#fff",
-                color: isAct ? "#fff" : "#334155",
-                fontSize: 12.5,
-                fontWeight: 800,
+                padding: "8px 14px",
+                borderRadius: "8px",
+                border: isSelected ? "1.5px solid #7A0C2E" : "1px solid #DFB4C3",
+                background: isSelected ? "#7A0C2E" : "#FFFFFF",
+                color: isSelected ? "#FFFFFF" : "#252525",
+                fontSize: "12.5px",
+                fontWeight: "700",
                 cursor: "pointer",
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
               }}
             >
-              <span>👤 {idx + 1}. {m.name || `Member ${idx + 1}`}</span>
-              <span
-                style={{
-                  fontSize: 10.5,
-                  background: isAct ? "rgba(255,255,255,0.22)" : "#fff1f2",
-                  color: isAct ? "#fff" : "#be123c",
-                  padding: "1px 7px",
-                  borderRadius: 10,
-                }}
-              >
-                {(m.gallery || []).filter((g) => g.image).length}/5 ছবি
-              </span>
+              {m.isFounder ? "👑 " : "👤 "}
+              {m.name}
             </button>
           );
         })}
       </div>
 
-      {/* Active Member Editor */}
-      {activeMember && (
-        <div style={{ background: "#fff", border: "1.5px solid #fecdd3", borderRadius: 16, padding: 20 }}>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 18, marginBottom: 18 }}>
-            {/* Avatar Upload */}
-            <div style={{ background: "#fff1f2", border: "1px solid #fecdd3", borderRadius: 14, padding: 16, textAlign: "center" }}>
-              <div style={{ width: 120, height: 120, margin: "0 auto 10px", borderRadius: "50%", overflow: "hidden", border: "3px solid #be123c", background: "#fff", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                {activeMember.avatar ? (
-                  <img src={getImageUrl(activeMember.avatar)} alt={activeMember.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                ) : (
-                  <span style={{ fontSize: 42 }}>👤</span>
-                )}
-              </div>
-              <label
-                style={{
-                  display: "inline-block",
-                  background: "#be123c",
-                  color: "#fff",
-                  padding: "7px 14px",
-                  borderRadius: 8,
-                  fontSize: 12,
-                  fontWeight: 800,
-                  cursor: "pointer",
-                }}
-              >
-                {uploadingKey === `avatar-${activeMemberIdx}` ? "⏳ আপলোড হচ্ছে..." : "📷 প্রোফাইল ছবি আপলোড"}
-                <input
-                  type="file"
-                  accept="image/*"
-                  style={{ display: "none" }}
-                  onChange={(e) => handleAvatarUpload(activeMemberIdx, e.target.files?.[0])}
-                />
-              </label>
-              <div style={{ fontSize: 11, color: "#64748b", marginTop: 6 }}>অথবা সরাসরি Image URL দিন:</div>
-              <input
-                type="text"
-                placeholder="https://..."
-                value={activeMember.avatar || ""}
-                onChange={(e) => updateMemberField(activeMemberIdx, "avatar", e.target.value)}
-                style={{ width: "100%", marginTop: 4, padding: "6px 10px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: 11.5, boxSizing: "border-box" }}
-              />
-            </div>
-
-            {/* Basic Details & Personal Story */}
-            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-                <div>
-                  <label style={{ display: "block", fontSize: 12, fontWeight: 800, color: "#334155", marginBottom: 4 }}>সদস্যের নাম *</label>
-                  <input
-                    type="text"
-                    value={activeMember.name || ""}
-                    onChange={(e) => updateMemberField(activeMemberIdx, "name", e.target.value)}
-                    style={{ width: "100%", padding: "8px 10px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: 13, boxSizing: "border-box" }}
-                  />
-                </div>
-                <div>
-                  <label style={{ display: "block", fontSize: 12, fontWeight: 800, color: "#334155", marginBottom: 4 }}>পদবি / দায়িত্ব (Role) *</label>
-                  <input
-                    type="text"
-                    value={activeMember.role || ""}
-                    onChange={(e) => updateMemberField(activeMemberIdx, "role", e.target.value)}
-                    style={{ width: "100%", padding: "8px 10px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: 13, boxSizing: "border-box" }}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label style={{ display: "block", fontSize: 12, fontWeight: 800, color: "#334155", marginBottom: 4 }}>কার্ডের ১-লাইনের কথা (Quote / Tagline)</label>
-                <input
-                  type="text"
-                  value={activeMember.tagline || ""}
-                  onChange={(e) => updateMemberField(activeMemberIdx, "tagline", e.target.value)}
-                  style={{ width: "100%", padding: "8px 10px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: 13, boxSizing: "border-box" }}
-                />
-              </div>
-
-              <div>
-                <label style={{ display: "block", fontSize: 12, fontWeight: 800, color: "#be123c", marginBottom: 4 }}>📖 ব্যক্তিগত গল্প (Personal Story — ক্লিক করলে দেখাবে)</label>
-                <textarea
-                  rows={4}
-                  placeholder="তার নিজের গল্প, কীভাবে LIORA-র সাথে যুক্ত হলেন এবং কাস্টমারদের জন্য তার প্রতিশ্রুতি..."
-                  value={activeMember.personalStory || ""}
-                  onChange={(e) => updateMemberField(activeMemberIdx, "personalStory", e.target.value)}
-                  style={{ width: "100%", padding: "8px 10px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: 13, boxSizing: "border-box" }}
-                />
-              </div>
-
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10 }}>
-                <div>
-                  <label style={{ display: "block", fontSize: 11.5, fontWeight: 700, color: "#475569", marginBottom: 3 }}>LinkedIn Profile Link (SEO & Trust)</label>
-                  <input
-                    type="text"
-                    placeholder="https://linkedin.com/in/..."
-                    value={activeMember.linkedinUrl || ""}
-                    onChange={(e) => updateMemberField(activeMemberIdx, "linkedinUrl", e.target.value)}
-                    style={{ width: "100%", padding: "6px 10px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: 12, boxSizing: "border-box" }}
-                  />
-                </div>
-                <div>
-                  <label style={{ display: "block", fontSize: 11.5, fontWeight: 700, color: "#475569", marginBottom: 3 }}>Facebook Link</label>
-                  <input
-                    type="text"
-                    placeholder="https://facebook.com/..."
-                    value={activeMember.facebookUrl || ""}
-                    onChange={(e) => updateMemberField(activeMemberIdx, "facebookUrl", e.target.value)}
-                    style={{ width: "100%", padding: "6px 10px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: 12, boxSizing: "border-box" }}
-                  />
-                </div>
-                <div>
-                  <label style={{ display: "block", fontSize: 11.5, fontWeight: 700, color: "#475569", marginBottom: 3 }}>Instagram Link</label>
-                  <input
-                    type="text"
-                    placeholder="https://instagram.com/..."
-                    value={activeMember.instagramUrl || ""}
-                    onChange={(e) => updateMemberField(activeMemberIdx, "instagramUrl", e.target.value)}
-                    style={{ width: "100%", padding: "6px 10px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: 12, boxSizing: "border-box" }}
-                  />
-                </div>
-                <div>
-                  <label style={{ display: "block", fontSize: 11.5, fontWeight: 700, color: "#475569", marginBottom: 3 }}>Phone (ঐচ্ছিক)</label>
-                  <input
-                    type="text"
-                    placeholder="01XXXXXXXXX"
-                    value={activeMember.phone || ""}
-                    onChange={(e) => updateMemberField(activeMemberIdx, "phone", e.target.value)}
-                    style={{ width: "100%", padding: "6px 10px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: 12, boxSizing: "border-box" }}
-                  />
-                </div>
-              </div>
-              <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 12, fontWeight: 800, color: "#800F35", cursor: "pointer" }}>
-                <input
-                  type="checkbox"
-                  checked={!!activeMember.isFounder}
-                  onChange={(e) => updateMemberField(activeMemberIdx, "isFounder", e.target.checked)}
-                />
-                👑 এই সদস্যকে Founder হিসেবে আলাদা গুরুত্ব দিয়ে হাইলাইট করুন
-              </label>
-            </div>
-          </div>
-
-          {/* 4-5 Photo Stories Gallery Editor */}
-          <div style={{ borderTop: "1.5px dashed #fecdd3", paddingTop: 16 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
-              <div>
-                <h4 style={{ margin: 0, fontSize: 14.5, fontWeight: 900, color: "#0f172a" }}>
-                  📸 {activeMember.name}-এর ফটো ও ছোট গল্প গ্যালারি ({(activeMember.gallery || []).length}/5)
-                </h4>
-                <p style={{ margin: "2px 0 0", fontSize: 11.5, color: "#64748b" }}>
-                  প্রতিটি সদস্যের ৪–৫টি ছবি আপলোড করুন এবং প্রতিটি ছবির নিচে ছোট একটি গল্প লিখুন
-                </p>
-              </div>
-              {(activeMember.gallery || []).length < 5 && (
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  <label
-                    style={{
-                      background: "#0f172a",
-                      color: "#fff",
-                      padding: "7px 14px",
-                      borderRadius: 8,
-                      fontSize: 12,
-                      fontWeight: 800,
-                      cursor: "pointer",
-                    }}
-                  >
-                    {uploadingKey === `gal-add-${activeMemberIdx}` ? "⏳ আপলোড হচ্ছে..." : "➕ একসাথে ছবি আপলোড করুন"}
-                    <input
-                      type="file"
-                      multiple
-                      accept="image/*"
-                      style={{ display: "none" }}
-                      onChange={(e) => handleGalleryUpload(activeMemberIdx, e.target.files, null)}
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => addGallerySlot(activeMemberIdx)}
-                    style={{ background: "#fff1f2", color: "#be123c", border: "1px solid #fecdd3", padding: "7px 12px", borderRadius: 8, fontSize: 12, fontWeight: 800, cursor: "pointer" }}
-                  >
-                    + খালি কার্ড যোগ
-                  </button>
-                </div>
-              )}
-            </div>
-
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 12 }}>
-              {(activeMember.gallery || []).map((g, gIdx) => (
-                <div key={g.id || gIdx} style={{ background: "#f8fafc", border: "1px solid #cbd5e1", borderRadius: 12, padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
-                  <div style={{ position: "relative", height: 150, background: "#e2e8f0", borderRadius: 8, overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                    {g.image ? (
-                      <img src={getImageUrl(g.image)} alt={g.caption || "Moment"} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                    ) : (
-                      <span style={{ fontSize: 12, color: "#64748b", fontWeight: 700 }}>🖼️ ছবি #{gIdx + 1} নেই</span>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => removeGalleryItem(activeMemberIdx, gIdx)}
-                      style={{ position: "absolute", top: 6, right: 6, background: "rgba(220,38,38,0.9)", color: "#fff", border: "none", borderRadius: 6, padding: "2px 7px", fontSize: 11, fontWeight: 800, cursor: "pointer" }}
-                    >
-                      🗑️
-                    </button>
-                  </div>
-
-                  <label style={{ background: "#fff", border: "1px solid #cbd5e1", textAlign: "center", padding: "5px 8px", borderRadius: 6, fontSize: 11.5, fontWeight: 800, cursor: "pointer", color: "#0f172a" }}>
-                    {uploadingKey === `gal-${activeMemberIdx}-${gIdx}` ? "⏳ আপলোড হচ্ছে..." : "📤 ছবি বদলান / আপলোড"}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      style={{ display: "none" }}
-                      onChange={(e) => handleGalleryUpload(activeMemberIdx, e.target.files, gIdx)}
-                    />
-                  </label>
-
-                  <input
-                    type="text"
-                    placeholder="ছবির শিরোনাম (যেমন: প্রথম শিপমেন্ট)"
-                    value={g.caption || ""}
-                    onChange={(e) => updateGalleryItem(activeMemberIdx, gIdx, "caption", e.target.value)}
-                    style={{ width: "100%", padding: "6px 9px", borderRadius: 6, border: "1px solid #cbd5e1", fontSize: 12, fontWeight: 700, boxSizing: "border-box" }}
-                  />
-                  <textarea
-                    rows={2}
-                    placeholder="ছবির নিচের ছোট গল্প লিখুন..."
-                    value={g.story || ""}
-                    onChange={(e) => updateGalleryItem(activeMemberIdx, gIdx, "story", e.target.value)}
-                    style={{ width: "100%", padding: "6px 9px", borderRadius: 6, border: "1px solid #cbd5e1", fontSize: 11.5, boxSizing: "border-box" }}
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
+      {/* Notices */}
+      {(notice || uploadingLabel) && (
+        <div
+          style={{
+            padding: "10px 14px",
+            borderRadius: "10px",
+            fontSize: "13px",
+            fontWeight: "700",
+            background:
+              notice?.type === "error"
+                ? "#fef2f2"
+                : notice?.type === "success"
+                ? "#f0fdf4"
+                : "#fffbeb",
+            color:
+              notice?.type === "error"
+                ? "#b91c1c"
+                : notice?.type === "success"
+                ? "#15803d"
+                : "#b45309",
+            border: "1px solid #e2e8f0",
+          }}
+        >
+          {uploadingLabel || notice?.text}
         </div>
       )}
 
-      {/* Journey Milestones Editor */}
-      <div style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: 14, padding: 18 }}>
-        <h3 style={{ margin: "0 0 12px", fontSize: 15, fontWeight: 900, color: "#0f172a" }}>
-          🚀 05 · Our Journey — ব্র্যান্ডের পথচলার ধাপসমূহ
-        </h3>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 12 }}>
-          {(aboutUs.journey || []).map((j, jIdx) => (
-            <div key={j.id || jIdx} style={{ background: "#fff9fa", border: "1px solid #e8b8c5", borderRadius: 12, padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
-              <div style={{ display: "flex", gap: 8 }}>
-                <input
-                  type="text"
-                  value={j.step || ""}
-                  onChange={(e) => updateJourneyField(jIdx, "step", e.target.value)}
-                  placeholder="01"
-                  style={{ width: 48, padding: "5px 8px", borderRadius: 6, border: "1px solid #cbd5e1", fontSize: 12, fontWeight: 800 }}
-                />
-                <input
-                  type="text"
-                  value={j.year || ""}
-                  onChange={(e) => updateJourneyField(jIdx, "year", e.target.value)}
-                  placeholder="সময়/ধাপ"
-                  style={{ flex: 1, padding: "5px 8px", borderRadius: 6, border: "1px solid #cbd5e1", fontSize: 12 }}
-                />
-              </div>
-              <input
-                type="text"
-                value={j.title || ""}
-                onChange={(e) => updateJourneyField(jIdx, "title", e.target.value)}
-                placeholder="শিরোনাম"
-                style={{ width: "100%", padding: "6px 8px", borderRadius: 6, border: "1px solid #cbd5e1", fontSize: 12.5, fontWeight: 800, boxSizing: "border-box" }}
-              />
-              <textarea
-                rows={2}
-                value={j.description || ""}
-                onChange={(e) => updateJourneyField(jIdx, "description", e.target.value)}
-                placeholder="বিস্তারিত বিবরণ"
-                style={{ width: "100%", padding: "6px 8px", borderRadius: 6, border: "1px solid #cbd5e1", fontSize: 11.5, boxSizing: "border-box" }}
-              />
-            </div>
-          ))}
-        </div>
+      {/* LIVE VISUAL PAGE FRAME */}
+      <div
+        style={{
+          border: "2px solid #EBD4DC",
+          borderRadius: "16px",
+          overflow: "hidden",
+          background: "#FFFFFF",
+          boxShadow: "0 12px 36px rgba(15, 23, 42, 0.06)",
+        }}
+      >
+        {viewMode === "main" ? (
+          <AboutUsExperience
+            aboutUs={aboutUs}
+            brandName={siteSettings?.brandName || "LIORA Beauty & Wear"}
+            brandSubtitle={siteSettings?.brandSubtitle || "Beauty. Style. You."}
+            showChrome={false}
+            editable={true}
+            onEditSection={handleEditMainSection}
+            onSelectFounder={(idx) => setViewMode(`founder:${idx}`)}
+            onUploadMainPhoto={(field) => triggerPhotoUpload({ scope: "main", field })}
+            onUploadFounderPhoto={(founderIdx, field) =>
+              triggerPhotoUpload({ scope: "founder", founderIdx, field })
+            }
+          />
+        ) : (
+          <FounderProfileView
+            aboutUs={aboutUs}
+            founderSlug={
+              activeFounder?.slug ||
+              createFounderSlug(activeFounder?.name || "", activeFounderIdx || 0)
+            }
+            brandName={siteSettings?.brandName || "LIORA Beauty & Wear"}
+            brandSubtitle={siteSettings?.brandSubtitle || "Beauty. Style. You."}
+            showChrome={false}
+            editable={true}
+            onEditFounderSection={handleEditFounderSection}
+            onUploadFounderPhoto={(founderIdx, field) =>
+              triggerPhotoUpload({ scope: "founder", founderIdx, field })
+            }
+            onSelectFounder={(idx) => setViewMode(`founder:${idx}`)}
+            onBackToAboutUs={() => setViewMode("main")}
+          />
+        )}
       </div>
+
+      {/* SECTION INLINE EDIT MODAL */}
+      {editModal && (
+        <div
+          onClick={() => setEditModal(null)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(15, 23, 42, 0.65)",
+            backdropFilter: "blur(3px)",
+            zIndex: 10000,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "16px",
+            overflowY: "auto",
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: "#FFFFFF",
+              width: "100%",
+              maxWidth: "680px",
+              borderRadius: "16px",
+              padding: "24px",
+              maxHeight: "90vh",
+              overflowY: "auto",
+              boxShadow: "0 25px 60px rgba(0, 0, 0, 0.3)",
+              border: "2px solid #EBD4DC",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                borderBottom: "1px solid #f1f5f9",
+                paddingBottom: "12px",
+                marginBottom: "16px",
+              }}
+            >
+              <div>
+                <h3 style={{ margin: 0, fontSize: "17px", fontWeight: "900", color: "#7A0C2E" }}>
+                  ✏️ Edit Section:{" "}
+                  {editModal.type === "founder"
+                    ? `${editModal.draft.name} (${editModal.section})`
+                    : editModal.section.replace(/_/g, " ").toUpperCase()}
+                </h3>
+                <p style={{ margin: "2px 0 0", fontSize: "12px", color: "#64748b" }}>
+                  পরিবর্তন করে “সেভ ও লাইভ করুন” বাটনে চাপলেই সাথে সাথে ওয়েবসাইটে আপডেট হয়ে যাবে
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditModal(null)}
+                style={{
+                  background: "#f1f5f9",
+                  border: "none",
+                  borderRadius: "8px",
+                  width: "32px",
+                  height: "32px",
+                  fontWeight: "900",
+                  cursor: "pointer",
+                }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveModal} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+              {/* MAIN ABOUT US SECTION EDITORS */}
+              {editModal.type === "main" && editModal.section === "hero" && (
+                <>
+                  <div>
+                    <label style={labelStyle}>Small Top Label (e.g. ABOUT LIORA)</label>
+                    <input
+                      type="text"
+                      style={inputStyle}
+                      value={editModal.draft.heroTagline || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, heroTagline: e.target.value } }))
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Main Headline</label>
+                    <input
+                      type="text"
+                      style={inputStyle}
+                      value={editModal.draft.headline || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, headline: e.target.value } }))
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Short Brand Introduction (Bangla + English)</label>
+                    <textarea
+                      rows={3}
+                      style={inputStyle}
+                      value={editModal.draft.heroSubtitle || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, heroSubtitle: e.target.value } }))
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>CTA Button Text</label>
+                    <input
+                      type="text"
+                      style={inputStyle}
+                      value={editModal.draft.heroCtaLabel || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, heroCtaLabel: e.target.value } }))
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Hero Image URL (অথবা প্রিভিউ ছবির 📷 বাটন থেকে আপলোড করুন)</label>
+                    <input
+                      type="text"
+                      style={inputStyle}
+                      value={editModal.draft.heroImage || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, heroImage: e.target.value } }))
+                      }
+                    />
+                  </div>
+                </>
+              )}
+
+              {editModal.type === "main" && editModal.section === "who_we_are" && (
+                <>
+                  <div>
+                    <label style={labelStyle}>Section Label</label>
+                    <input
+                      type="text"
+                      style={inputStyle}
+                      value={editModal.draft.whoWeAreLabel || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, whoWeAreLabel: e.target.value } }))
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Who We Are Title</label>
+                    <input
+                      type="text"
+                      style={inputStyle}
+                      value={editModal.draft.whoWeAreTitle || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, whoWeAreTitle: e.target.value } }))
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Company Introduction</label>
+                    <textarea
+                      rows={3}
+                      style={inputStyle}
+                      value={editModal.draft.whoWeAreDescription || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, whoWeAreDescription: e.target.value } }))
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>What We Offer (Categories)</label>
+                    <textarea
+                      rows={2}
+                      style={inputStyle}
+                      value={editModal.draft.whoWeAreCategories || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, whoWeAreCategories: e.target.value } }))
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Customer-Focused Philosophy & Quality Commitment</label>
+                    <textarea
+                      rows={3}
+                      style={inputStyle}
+                      value={editModal.draft.whoWeArePhilosophy || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, whoWeArePhilosophy: e.target.value } }))
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Who We Are Image URL</label>
+                    <input
+                      type="text"
+                      style={inputStyle}
+                      value={editModal.draft.whoWeAreImage || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, whoWeAreImage: e.target.value } }))
+                      }
+                    />
+                  </div>
+                </>
+              )}
+
+              {editModal.type === "main" && editModal.section === "our_story" && (
+                <>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                    <div>
+                      <label style={labelStyle}>Section Label</label>
+                      <input
+                        type="text"
+                        style={inputStyle}
+                        value={editModal.draft.storyLabel || ""}
+                        onChange={(e) =>
+                          setEditModal((p) => ({ ...p, draft: { ...p.draft, storyLabel: e.target.value } }))
+                        }
+                      />
+                    </div>
+                    <div>
+                      <label style={labelStyle}>Location</label>
+                      <input
+                        type="text"
+                        style={inputStyle}
+                        value={editModal.draft.location || ""}
+                        onChange={(e) =>
+                          setEditModal((p) => ({ ...p, draft: { ...p.draft, location: e.target.value } }))
+                        }
+                      />
+                    </div>
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: "10px" }}>
+                    <div>
+                      <label style={labelStyle}>Story Title</label>
+                      <input
+                        type="text"
+                        style={inputStyle}
+                        value={editModal.draft.storyTitle || ""}
+                        onChange={(e) =>
+                          setEditModal((p) => ({ ...p, draft: { ...p.draft, storyTitle: e.target.value } }))
+                        }
+                      />
+                    </div>
+                    <div>
+                      <label style={labelStyle}>Established Year (ঐচ্ছিক)</label>
+                      <input
+                        type="text"
+                        placeholder="যেমন: 2026 বা ফাঁকা"
+                        style={inputStyle}
+                        value={editModal.draft.establishedYear || ""}
+                        onChange={(e) =>
+                          setEditModal((p) => ({ ...p, draft: { ...p.draft, establishedYear: e.target.value } }))
+                        }
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Founding Narrative</label>
+                    <textarea
+                      rows={4}
+                      style={inputStyle}
+                      value={editModal.draft.story || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, story: e.target.value } }))
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Group Photo Caption</label>
+                    <input
+                      type="text"
+                      style={inputStyle}
+                      value={editModal.draft.groupPhotoCaption || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, groupPhotoCaption: e.target.value } }))
+                      }
+                    />
+                  </div>
+
+                  {/* Journey Timeline Milestones */}
+                  <div style={{ borderTop: "1px solid #e2e8f0", paddingTop: "12px" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                      <strong style={{ fontSize: "13px", color: "#7A0C2E" }}>Journey Timeline Stages</strong>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditModal((p) => ({
+                            ...p,
+                            draft: {
+                              ...p.draft,
+                              journey: [
+                                ...(p.draft.journey || []),
+                                {
+                                  id: `j-${Date.now()}`,
+                                  step: String((p.draft.journey?.length || 0) + 1).padStart(2, "0"),
+                                  year: "",
+                                  title: "",
+                                  description: "",
+                                },
+                              ],
+                            },
+                          }))
+                        }
+                        style={{ background: "#FFF0F5", color: "#7A0C2E", border: "1px solid #DFB4C3", borderRadius: "6px", padding: "4px 10px", fontSize: "11.5px", fontWeight: "700", cursor: "pointer" }}
+                      >
+                        + Add Stage
+                      </button>
+                    </div>
+                    {(editModal.draft.journey || []).map((j, idx) => (
+                      <div key={j.id || idx} style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "8px", padding: "10px", marginBottom: "8px" }}>
+                        <div style={{ display: "grid", gridTemplateColumns: "60px 1fr 1.5fr auto", gap: "8px", marginBottom: "6px" }}>
+                          <input
+                            type="text"
+                            placeholder="01"
+                            style={inputStyle}
+                            value={j.step || ""}
+                            onChange={(e) => {
+                              const next = [...editModal.draft.journey];
+                              next[idx] = { ...next[idx], step: e.target.value };
+                              setEditModal((p) => ({ ...p, draft: { ...p.draft, journey: next } }));
+                            }}
+                          />
+                          <input
+                            type="text"
+                            placeholder="Stage / Year"
+                            style={inputStyle}
+                            value={j.year || ""}
+                            onChange={(e) => {
+                              const next = [...editModal.draft.journey];
+                              next[idx] = { ...next[idx], year: e.target.value };
+                              setEditModal((p) => ({ ...p, draft: { ...p.draft, journey: next } }));
+                            }}
+                          />
+                          <input
+                            type="text"
+                            placeholder="Stage Title"
+                            style={inputStyle}
+                            value={j.title || ""}
+                            onChange={(e) => {
+                              const next = [...editModal.draft.journey];
+                              next[idx] = { ...next[idx], title: e.target.value };
+                              setEditModal((p) => ({ ...p, draft: { ...p.draft, journey: next } }));
+                            }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = editModal.draft.journey.filter((_, i) => i !== idx);
+                              setEditModal((p) => ({ ...p, draft: { ...p.draft, journey: next } }));
+                            }}
+                            style={{ background: "#fee2e2", color: "#b91c1c", border: "none", borderRadius: "6px", padding: "0 10px", cursor: "pointer", fontWeight: "700" }}
+                          >
+                            ✕
+                          </button>
+                        </div>
+                        <textarea
+                          rows={2}
+                          placeholder="Stage description..."
+                          style={inputStyle}
+                          value={j.description || ""}
+                          onChange={(e) => {
+                            const next = [...editModal.draft.journey];
+                            next[idx] = { ...next[idx], description: e.target.value };
+                            setEditModal((p) => ({ ...p, draft: { ...p.draft, journey: next } }));
+                          }}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+
+              {editModal.type === "main" && editModal.section === "founders_header" && (
+                <>
+                  <div>
+                    <label style={labelStyle}>Section Label</label>
+                    <input
+                      type="text"
+                      style={inputStyle}
+                      value={editModal.draft.foundersLabel || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, foundersLabel: e.target.value } }))
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Founders Heading</label>
+                    <input
+                      type="text"
+                      style={inputStyle}
+                      value={editModal.draft.foundersHeading || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, foundersHeading: e.target.value } }))
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Founders Subheading</label>
+                    <textarea
+                      rows={3}
+                      style={inputStyle}
+                      value={editModal.draft.foundersSubheading || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, foundersSubheading: e.target.value } }))
+                      }
+                    />
+                  </div>
+                </>
+              )}
+
+              {editModal.type === "main" && editModal.section === "mission_vision" && (
+                <>
+                  <div>
+                    <label style={labelStyle}>Our Mission</label>
+                    <textarea
+                      rows={3}
+                      style={inputStyle}
+                      value={editModal.draft.mission || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, mission: e.target.value } }))
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Our Vision</label>
+                    <textarea
+                      rows={3}
+                      style={inputStyle}
+                      value={editModal.draft.vision || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, vision: e.target.value } }))
+                      }
+                    />
+                  </div>
+                  <div style={{ borderTop: "1px solid #e2e8f0", paddingTop: "10px" }}>
+                    <strong style={{ display: "block", fontSize: "13px", color: "#7A0C2E", marginBottom: "8px" }}>
+                      Core Values
+                    </strong>
+                    {(editModal.draft.coreValues || []).map((cv, idx) => (
+                      <div key={cv.id || idx} style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "8px", padding: "10px", marginBottom: "8px" }}>
+                        <input
+                          type="text"
+                          style={{ ...inputStyle, marginBottom: "6px", fontWeight: "700" }}
+                          value={cv.title || ""}
+                          onChange={(e) => {
+                            const next = [...editModal.draft.coreValues];
+                            next[idx] = { ...next[idx], title: e.target.value };
+                            setEditModal((p) => ({ ...p, draft: { ...p.draft, coreValues: next } }));
+                          }}
+                        />
+                        <textarea
+                          rows={2}
+                          style={inputStyle}
+                          value={cv.description || ""}
+                          onChange={(e) => {
+                            const next = [...editModal.draft.coreValues];
+                            next[idx] = { ...next[idx], description: e.target.value };
+                            setEditModal((p) => ({ ...p, draft: { ...p.draft, coreValues: next } }));
+                          }}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+
+              {editModal.type === "main" && editModal.section === "commitment" && (
+                <>
+                  <div>
+                    <label style={labelStyle}>Commitment Heading</label>
+                    <input
+                      type="text"
+                      style={inputStyle}
+                      value={editModal.draft.commitmentHeading || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, commitmentHeading: e.target.value } }))
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Commitment Intro</label>
+                    <textarea
+                      rows={2}
+                      style={inputStyle}
+                      value={editModal.draft.commitmentIntro || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, commitmentIntro: e.target.value } }))
+                      }
+                    />
+                  </div>
+                  {(editModal.draft.commitments || []).map((cm, idx) => (
+                    <div key={cm.id || idx} style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "8px", padding: "10px" }}>
+                      <input
+                        type="text"
+                        style={{ ...inputStyle, marginBottom: "6px", fontWeight: "700" }}
+                        value={cm.title || ""}
+                        onChange={(e) => {
+                          const next = [...editModal.draft.commitments];
+                          next[idx] = { ...next[idx], title: e.target.value };
+                          setEditModal((p) => ({ ...p, draft: { ...p.draft, commitments: next } }));
+                        }}
+                      />
+                      <textarea
+                        rows={2}
+                        style={inputStyle}
+                        value={cm.description || ""}
+                        onChange={(e) => {
+                          const next = [...editModal.draft.commitments];
+                          next[idx] = { ...next[idx], description: e.target.value };
+                          setEditModal((p) => ({ ...p, draft: { ...p.draft, commitments: next } }));
+                        }}
+                      />
+                    </div>
+                  ))}
+                </>
+              )}
+
+              {editModal.type === "main" && editModal.section === "closing" && (
+                <>
+                  <div>
+                    <label style={labelStyle}>Closing Statement Headline</label>
+                    <input
+                      type="text"
+                      style={inputStyle}
+                      value={editModal.draft.closingHeadline || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, closingHeadline: e.target.value } }))
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Concluding Text</label>
+                    <textarea
+                      rows={3}
+                      style={inputStyle}
+                      value={editModal.draft.closingText || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, closingText: e.target.value } }))
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Explore Button Label</label>
+                    <input
+                      type="text"
+                      style={inputStyle}
+                      value={editModal.draft.closingCtaLabel || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, closingCtaLabel: e.target.value } }))
+                      }
+                    />
+                  </div>
+                </>
+              )}
+
+              {/* FOUNDER PROFILE SECTION EDITORS */}
+              {editModal.type === "founder" && editModal.section === "identity" && (
+                <>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                    <div>
+                      <label style={labelStyle}>Full Name *</label>
+                      <input
+                        type="text"
+                        required
+                        style={inputStyle}
+                        value={editModal.draft.name || ""}
+                        onChange={(e) =>
+                          setEditModal((p) => ({ ...p, draft: { ...p.draft, name: e.target.value } }))
+                        }
+                      />
+                    </div>
+                    <div>
+                      <label style={labelStyle}>Official Designation *</label>
+                      <input
+                        type="text"
+                        required
+                        style={inputStyle}
+                        value={editModal.draft.role || ""}
+                        onChange={(e) =>
+                          setEditModal((p) => ({ ...p, draft: { ...p.draft, role: e.target.value } }))
+                        }
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Short Education Line (Hero & Card-এ দেখাবে)</label>
+                    <input
+                      type="text"
+                      style={inputStyle}
+                      value={editModal.draft.educationShort || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, educationShort: e.target.value } }))
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Short Professional Introduction (50-80 words)</label>
+                    <textarea
+                      rows={4}
+                      style={inputStyle}
+                      value={editModal.draft.tagline || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, tagline: e.target.value } }))
+                      }
+                    />
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                    <div>
+                      <label style={labelStyle}>Facebook URL</label>
+                      <input
+                        type="text"
+                        style={inputStyle}
+                        value={editModal.draft.facebookUrl || ""}
+                        onChange={(e) =>
+                          setEditModal((p) => ({ ...p, draft: { ...p.draft, facebookUrl: e.target.value } }))
+                        }
+                      />
+                    </div>
+                    <div>
+                      <label style={labelStyle}>LinkedIn URL</label>
+                      <input
+                        type="text"
+                        style={inputStyle}
+                        value={editModal.draft.linkedinUrl || ""}
+                        onChange={(e) =>
+                          setEditModal((p) => ({ ...p, draft: { ...p.draft, linkedinUrl: e.target.value } }))
+                        }
+                      />
+                    </div>
+                    <div>
+                      <label style={labelStyle}>Instagram URL</label>
+                      <input
+                        type="text"
+                        style={inputStyle}
+                        value={editModal.draft.instagramUrl || ""}
+                        onChange={(e) =>
+                          setEditModal((p) => ({ ...p, draft: { ...p.draft, instagramUrl: e.target.value } }))
+                        }
+                      />
+                    </div>
+                    <div>
+                      <label style={labelStyle}>Photo A URL (Portrait 4:5)</label>
+                      <input
+                        type="text"
+                        style={inputStyle}
+                        value={editModal.draft.avatar || ""}
+                        onChange={(e) =>
+                          setEditModal((p) => ({ ...p, draft: { ...p.draft, avatar: e.target.value } }))
+                        }
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {editModal.type === "founder" && editModal.section === "education" && (
+                <>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                    <div>
+                      <label style={labelStyle}>Degree</label>
+                      <input
+                        type="text"
+                        style={inputStyle}
+                        value={editModal.draft.educationDetails?.degree || ""}
+                        onChange={(e) =>
+                          setEditModal((p) => ({
+                            ...p,
+                            draft: {
+                              ...p.draft,
+                              educationDetails: { ...(p.draft.educationDetails || {}), degree: e.target.value },
+                            },
+                          }))
+                        }
+                      />
+                    </div>
+                    <div>
+                      <label style={labelStyle}>Department / Subject</label>
+                      <input
+                        type="text"
+                        style={inputStyle}
+                        value={editModal.draft.educationDetails?.department || ""}
+                        onChange={(e) =>
+                          setEditModal((p) => ({
+                            ...p,
+                            draft: {
+                              ...p.draft,
+                              educationDetails: { ...(p.draft.educationDetails || {}), department: e.target.value },
+                            },
+                          }))
+                        }
+                      />
+                    </div>
+                    <div>
+                      <label style={labelStyle}>University / Institution</label>
+                      <input
+                        type="text"
+                        style={inputStyle}
+                        value={editModal.draft.educationDetails?.institution || ""}
+                        onChange={(e) =>
+                          setEditModal((p) => ({
+                            ...p,
+                            draft: {
+                              ...p.draft,
+                              educationDetails: { ...(p.draft.educationDetails || {}), institution: e.target.value },
+                            },
+                          }))
+                        }
+                      />
+                    </div>
+                    <div>
+                      <label style={labelStyle}>Graduation Year</label>
+                      <input
+                        type="text"
+                        style={inputStyle}
+                        value={editModal.draft.educationDetails?.graduationYear || ""}
+                        onChange={(e) =>
+                          setEditModal((p) => ({
+                            ...p,
+                            draft: {
+                              ...p.draft,
+                              educationDetails: { ...(p.draft.educationDetails || {}), graduationYear: e.target.value },
+                            },
+                          }))
+                        }
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Relevant Certifications (ঐচ্ছিক)</label>
+                    <textarea
+                      rows={2}
+                      style={inputStyle}
+                      value={editModal.draft.educationDetails?.certifications || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({
+                          ...p,
+                          draft: {
+                            ...p.draft,
+                            educationDetails: { ...(p.draft.educationDetails || {}), certifications: e.target.value },
+                          },
+                        }))
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Academic Achievements (ঐচ্ছিক)</label>
+                    <textarea
+                      rows={2}
+                      style={inputStyle}
+                      value={editModal.draft.educationDetails?.achievements || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({
+                          ...p,
+                          draft: {
+                            ...p.draft,
+                            educationDetails: { ...(p.draft.educationDetails || {}), achievements: e.target.value },
+                          },
+                        }))
+                      }
+                    />
+                  </div>
+                </>
+              )}
+
+              {editModal.type === "founder" && editModal.section === "experience" && (
+                <>
+                  <div>
+                    <label style={labelStyle}>Professional Experience & Background</label>
+                    <textarea
+                      rows={4}
+                      style={inputStyle}
+                      value={editModal.draft.experienceSummary || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, experienceSummary: e.target.value } }))
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Skills & Expertise (প্রতি লাইনে একটি করে লিখুন)</label>
+                    <textarea
+                      rows={4}
+                      style={inputStyle}
+                      value={(editModal.draft.expertise || []).join("\n")}
+                      onChange={(e) =>
+                        setEditModal((p) => ({
+                          ...p,
+                          draft: {
+                            ...p.draft,
+                            expertise: e.target.value
+                              .split("\n")
+                              .map((s) => s.trim())
+                              .filter(Boolean),
+                          },
+                        }))
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Working Photo B URL (3:2)</label>
+                    <input
+                      type="text"
+                      style={inputStyle}
+                      value={editModal.draft.workingPhoto || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, workingPhoto: e.target.value } }))
+                      }
+                    />
+                  </div>
+                </>
+              )}
+
+              {editModal.type === "founder" && editModal.section === "why_liora" && (
+                <>
+                  <div>
+                    <label style={labelStyle}>Section Heading</label>
+                    <input
+                      type="text"
+                      style={inputStyle}
+                      value={editModal.draft.whyLioraTitle || "Where the Vision Began"}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, whyLioraTitle: e.target.value } }))
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Pull Quote (ঐচ্ছিক)</label>
+                    <input
+                      type="text"
+                      style={inputStyle}
+                      value={editModal.draft.pullQuote || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, pullQuote: e.target.value } }))
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Why Liora Story (ব্যক্তিগত প্রেরণা ও কারণ)</label>
+                    <textarea
+                      rows={4}
+                      style={inputStyle}
+                      value={editModal.draft.whyLiora || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, whyLiora: e.target.value } }))
+                      }
+                    />
+                  </div>
+                </>
+              )}
+
+              {editModal.type === "founder" && editModal.section === "journey" && (
+                <>
+                  <div>
+                    <label style={labelStyle}>Entrepreneurial Journey & Challenges Narrative</label>
+                    <textarea
+                      rows={4}
+                      style={inputStyle}
+                      value={editModal.draft.personalStory || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, personalStory: e.target.value } }))
+                      }
+                    />
+                  </div>
+                  <div style={{ borderTop: "1px solid #e2e8f0", paddingTop: "10px" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                      <strong style={{ fontSize: "13px", color: "#7A0C2E" }}>Chronological Experience Cards</strong>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditModal((p) => ({
+                            ...p,
+                            draft: {
+                              ...p.draft,
+                              journeySteps: [
+                                ...(p.draft.journeySteps || []),
+                                { id: `st-${Date.now()}`, title: "", description: "" },
+                              ],
+                            },
+                          }))
+                        }
+                        style={{ background: "#FFF0F5", color: "#7A0C2E", border: "1px solid #DFB4C3", borderRadius: "6px", padding: "4px 10px", fontSize: "11.5px", fontWeight: "700", cursor: "pointer" }}
+                      >
+                        + Add Step
+                      </button>
+                    </div>
+                    {(editModal.draft.journeySteps || []).map((st, idx) => (
+                      <div key={st.id || idx} style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "8px", padding: "10px", marginBottom: "8px" }}>
+                        <div style={{ display: "flex", gap: "8px", marginBottom: "6px" }}>
+                          <input
+                            type="text"
+                            placeholder="Title"
+                            style={inputStyle}
+                            value={st.title || ""}
+                            onChange={(e) => {
+                              const next = [...(editModal.draft.journeySteps || [])];
+                              next[idx] = { ...next[idx], title: e.target.value };
+                              setEditModal((p) => ({ ...p, draft: { ...p.draft, journeySteps: next } }));
+                            }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = (editModal.draft.journeySteps || []).filter((_, i) => i !== idx);
+                              setEditModal((p) => ({ ...p, draft: { ...p.draft, journeySteps: next } }));
+                            }}
+                            style={{ background: "#fee2e2", color: "#b91c1c", border: "none", borderRadius: "6px", padding: "0 10px", cursor: "pointer", fontWeight: "700" }}
+                          >
+                            ✕
+                          </button>
+                        </div>
+                        <textarea
+                          rows={2}
+                          placeholder="Real experience details..."
+                          style={inputStyle}
+                          value={st.description || ""}
+                          onChange={(e) => {
+                            const next = [...(editModal.draft.journeySteps || [])];
+                            next[idx] = { ...next[idx], description: e.target.value };
+                            setEditModal((p) => ({ ...p, draft: { ...p.draft, journeySteps: next } }));
+                          }}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+
+              {editModal.type === "founder" && editModal.section === "responsibilities" && (
+                <>
+                  <div>
+                    <label style={labelStyle}>Responsibilities at LIORA (প্রতি লাইনে একটি করে দায়িত্ব লিখুন)</label>
+                    <textarea
+                      rows={6}
+                      style={inputStyle}
+                      value={(editModal.draft.responsibilities || []).join("\n")}
+                      onChange={(e) =>
+                        setEditModal((p) => ({
+                          ...p,
+                          draft: {
+                            ...p.draft,
+                            responsibilities: e.target.value
+                              .split("\n")
+                              .map((s) => s.trim())
+                              .filter(Boolean),
+                          },
+                        }))
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Note (ঐচ্ছিক)</label>
+                    <input
+                      type="text"
+                      style={inputStyle}
+                      value={editModal.draft.responsibilitiesNote || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, responsibilitiesNote: e.target.value } }))
+                      }
+                    />
+                  </div>
+                </>
+              )}
+
+              {editModal.type === "founder" && editModal.section === "achievements" && (
+                <>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <strong style={{ fontSize: "13px", color: "#7A0C2E" }}>Verified Achievements & Milestones</strong>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditModal((p) => ({
+                          ...p,
+                          draft: {
+                            ...p.draft,
+                            achievements: [
+                              ...(p.draft.achievements || []),
+                              { id: `ach-${Date.now()}`, date: "", title: "", description: "" },
+                            ],
+                          },
+                        }))
+                      }
+                      style={{ background: "#FFF0F5", color: "#7A0C2E", border: "1px solid #DFB4C3", borderRadius: "6px", padding: "5px 10px", fontSize: "12px", fontWeight: "700", cursor: "pointer" }}
+                    >
+                      + Add Milestone
+                    </button>
+                  </div>
+                  {(editModal.draft.achievements || []).length === 0 ? (
+                    <p style={{ fontSize: "13px", color: "#64748b", margin: "4px 0" }}>
+                      কোনো অর্জন যুক্ত নেই (ফাঁকা থাকলে পাবলিক পেজে সেকশনটি দেখানো হবে না)।
+                    </p>
+                  ) : (
+                    (editModal.draft.achievements || []).map((ach, idx) => (
+                      <div key={ach.id || idx} style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "8px", padding: "10px" }}>
+                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1.6fr auto", gap: "8px", marginBottom: "6px" }}>
+                          <input
+                            type="text"
+                            placeholder="Date (e.g. 2026)"
+                            style={inputStyle}
+                            value={ach.date || ""}
+                            onChange={(e) => {
+                              const next = [...(editModal.draft.achievements || [])];
+                              next[idx] = { ...next[idx], date: e.target.value };
+                              setEditModal((p) => ({ ...p, draft: { ...p.draft, achievements: next } }));
+                            }}
+                          />
+                          <input
+                            type="text"
+                            placeholder="Achievement Title"
+                            style={inputStyle}
+                            value={ach.title || ""}
+                            onChange={(e) => {
+                              const next = [...(editModal.draft.achievements || [])];
+                              next[idx] = { ...next[idx], title: e.target.value };
+                              setEditModal((p) => ({ ...p, draft: { ...p.draft, achievements: next } }));
+                            }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = (editModal.draft.achievements || []).filter((_, i) => i !== idx);
+                              setEditModal((p) => ({ ...p, draft: { ...p.draft, achievements: next } }));
+                            }}
+                            style={{ background: "#fee2e2", color: "#b91c1c", border: "none", borderRadius: "6px", padding: "0 10px", cursor: "pointer", fontWeight: "700" }}
+                          >
+                            ✕
+                          </button>
+                        </div>
+                        <textarea
+                          rows={2}
+                          placeholder="Details..."
+                          style={inputStyle}
+                          value={ach.description || ""}
+                          onChange={(e) => {
+                            const next = [...(editModal.draft.achievements || [])];
+                            next[idx] = { ...next[idx], description: e.target.value };
+                            setEditModal((p) => ({ ...p, draft: { ...p.draft, achievements: next } }));
+                          }}
+                        />
+                      </div>
+                    ))
+                  )}
+                </>
+              )}
+
+              {editModal.type === "founder" && editModal.section === "vision" && (
+                <>
+                  <div>
+                    <label style={labelStyle}>Vision & Leadership Philosophy (Looking Ahead)</label>
+                    <textarea
+                      rows={4}
+                      style={inputStyle}
+                      value={editModal.draft.vision || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, vision: e.target.value } }))
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Vision Quote (ঐচ্ছিক)</label>
+                    <input
+                      type="text"
+                      style={inputStyle}
+                      value={editModal.draft.visionQuote || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, visionQuote: e.target.value } }))
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Editorial Photo C URL (4:5)</label>
+                    <input
+                      type="text"
+                      style={inputStyle}
+                      value={editModal.draft.editorialPhoto || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, editorialPhoto: e.target.value } }))
+                      }
+                    />
+                  </div>
+                </>
+              )}
+
+              {editModal.type === "founder" && editModal.section === "message" && (
+                <div>
+                  <label style={labelStyle}>Personal Message to Customers</label>
+                  <textarea
+                    rows={4}
+                    style={inputStyle}
+                    value={editModal.draft.customerMessage || ""}
+                    onChange={(e) =>
+                      setEditModal((p) => ({ ...p, draft: { ...p.draft, customerMessage: e.target.value } }))
+                    }
+                  />
+                </div>
+              )}
+
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginTop: "8px", borderTop: "1px solid #f1f5f9", paddingTop: "14px" }}>
+                <button
+                  type="button"
+                  onClick={() => setEditModal(null)}
+                  style={{
+                    background: "#f1f5f9",
+                    color: "#334155",
+                    border: "1px solid #cbd5e1",
+                    padding: "9px 18px",
+                    borderRadius: "8px",
+                    fontWeight: "700",
+                    cursor: "pointer",
+                  }}
+                >
+                  বাতিল
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  style={{
+                    background: "#7A0C2E",
+                    color: "#FFFFFF",
+                    border: "none",
+                    padding: "9px 22px",
+                    borderRadius: "8px",
+                    fontWeight: "800",
+                    cursor: saving ? "not-allowed" : "pointer",
+                  }}
+                >
+                  {saving ? "⏳ সেভ হচ্ছে..." : "✓ সেভ ও লাইভ করুন"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

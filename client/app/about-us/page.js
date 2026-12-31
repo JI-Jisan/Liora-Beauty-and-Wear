@@ -64,7 +64,7 @@ export default async function AboutUsPage() {
   const members = aboutUs.teamMembers || [];
   const founder = members.find((m) => m.isFounder) || members[0] || {
     name: "Jahidul Islam Jisan",
-    role: "Founder & Operations Lead",
+    role: "CEO & Managing Director",
     facebookUrl: "https://www.facebook.com/share/19YizuGAnM/",
   };
 
@@ -85,7 +85,7 @@ export default async function AboutUsPage() {
       name: brandName,
       url: siteUrl,
       logo: `${siteUrl}/icon.svg`,
-      foundingDate: aboutUs.establishedYear || "2026",
+      ...(aboutUs.establishedYear ? { foundingDate: aboutUs.establishedYear } : {}),
       location: {
         "@type": "Place",
         name: aboutUs.location || "Dhaka, Bangladesh",
@@ -93,7 +93,7 @@ export default async function AboutUsPage() {
       founder: {
         "@type": "Person",
         name: founder.name || "Jahidul Islam Jisan",
-        jobTitle: founder.role || "Founder & Operations Lead",
+        jobTitle: founder.role || "CEO & Managing Director",
         worksFor: {
           "@type": "Organization",
           name: brandName,
