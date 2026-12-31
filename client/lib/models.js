@@ -583,8 +583,10 @@ const SiteSettingsSchema = new mongoose.Schema(
           visionQuote: String,
           customerMessage: String,
           avatar: String, // Photo A — Executive Portrait (4:5)
-          workingPhoto: String, // Photo B — Working Portrait (3:2)
-          editorialPhoto: String, // Photo C — Editorial Portrait (4:5)
+          graduationPhoto: String, // Compact University / Academic Photo (4:3)
+          workingPhoto: String, // Working / Operations Photo in Role & Responsibilities (3:2)
+          journeyPhoto: String, // Optional Documentary Journey Photo (16:10)
+          editorialPhoto: String, // Optional Editorial Vision Portrait (4:5)
           phone: String,
           email: String,
           facebookUrl: String,

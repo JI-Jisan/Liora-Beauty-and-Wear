@@ -44,6 +44,7 @@ export default function Header({
   const isWholesalePage = pathname === "/wholesale";
   const isResellerPage = pathname === "/reseller";
   const isTrackingPage = pathname === "/order-tracking";
+  const isAboutPage = pathname === "/about-us" || pathname.startsWith("/about-us/");
 
   const cartContext = useCart();
   const { user, role, isWholesale, isReseller, isAdmin, profile } = useAuth();
@@ -620,6 +621,9 @@ export default function Header({
           </Link>
           <Link href="/order-tracking" className={`jt-tab-pill ${isTrackingPage ? "active" : ""}`}>
             <span className="jt-tab-icon">📦</span> Track Order
+          </Link>
+          <Link href="/about-us" className={`jt-tab-pill ${isAboutPage ? "active" : ""}`}>
+            <span className="jt-tab-icon">👥</span> About Us
           </Link>
             </>
           )}

@@ -1160,6 +1160,17 @@ export default function AboutTeamManager({ siteSettings, onUpdateSettings }) {
                       }
                     />
                   </div>
+                  <div>
+                    <label style={labelStyle}>University / Campus Photo URL (ছোট 4:3 ছবি, বা প্রিভিউর 📷 বাটনে আপলোড করুন)</label>
+                    <input
+                      type="text"
+                      style={inputStyle}
+                      value={editModal.draft.graduationPhoto || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, graduationPhoto: e.target.value } }))
+                      }
+                    />
+                  </div>
                 </>
               )}
 
@@ -1193,17 +1204,6 @@ export default function AboutTeamManager({ siteSettings, onUpdateSettings }) {
                               .filter(Boolean),
                           },
                         }))
-                      }
-                    />
-                  </div>
-                  <div>
-                    <label style={labelStyle}>Working Photo B URL (3:2)</label>
-                    <input
-                      type="text"
-                      style={inputStyle}
-                      value={editModal.draft.workingPhoto || ""}
-                      onChange={(e) =>
-                        setEditModal((p) => ({ ...p, draft: { ...p.draft, workingPhoto: e.target.value } }))
                       }
                     />
                   </div>
@@ -1258,6 +1258,17 @@ export default function AboutTeamManager({ siteSettings, onUpdateSettings }) {
                       value={editModal.draft.personalStory || ""}
                       onChange={(e) =>
                         setEditModal((p) => ({ ...p, draft: { ...p.draft, personalStory: e.target.value } }))
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Documentary Journey Photo URL (ঐচ্ছিক 16:10)</label>
+                    <input
+                      type="text"
+                      style={inputStyle}
+                      value={editModal.draft.journeyPhoto || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, journeyPhoto: e.target.value } }))
                       }
                     />
                   </div>
@@ -1355,6 +1366,17 @@ export default function AboutTeamManager({ siteSettings, onUpdateSettings }) {
                       value={editModal.draft.responsibilitiesNote || ""}
                       onChange={(e) =>
                         setEditModal((p) => ({ ...p, draft: { ...p.draft, responsibilitiesNote: e.target.value } }))
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Working Photo URL (কাজের সময়ের বড় ছবি 3:2)</label>
+                    <input
+                      type="text"
+                      style={inputStyle}
+                      value={editModal.draft.workingPhoto || ""}
+                      onChange={(e) =>
+                        setEditModal((p) => ({ ...p, draft: { ...p.draft, workingPhoto: e.target.value } }))
                       }
                     />
                   </div>
