@@ -45,7 +45,20 @@ function getChromeExecutable() {
 }
 
 const CHROME_PATH = getChromeExecutable();
-const CONCURRENCY = Number(process.env.CONCURRENCY) || (process.platform === 'win32' ? 6 : 3);
+const CONCURRENCY = Number(process.env.CONCURRENCY) || 3;
+const MAX_PAGES_PER_TAB = 25;
+const BLOCKED_TRACKER_DOMAINS = [
+  'googletagmanager.com',
+  'google-analytics.com',
+  'connect.facebook.net',
+  'doubleclick.net',
+  'clarity.ms',
+  'hotjar.com',
+  'tawk.to',
+  'crisp.chat',
+  'analytics.tiktok.com',
+  'snap.licdn.com',
+];
 const USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
 
@@ -125,17 +138,46 @@ function hasComboMismatch(tokensA, tokensB) {
 
 async function setupBrowserPage(browser) {
   const p = await browser.newPage();
+  p.setDefaultNavigationTimeout(35000);
+  p.setDefaultTimeout(35000);
   await p.setUserAgent(USER_AGENT);
   await p.setViewport({ width: 1366, height: 768 });
   await p.setRequestInterception(true);
   p.on('request', (req) => {
-    if (['image', 'font', 'media', 'stylesheet'].includes(req.resourceType())) {
-      req.abort();
-    } else {
-      req.continue();
+    try {
+      const rType = req.resourceType();
+      const url = req.url().toLowerCase();
+      if (['image', 'font', 'media', 'stylesheet'].includes(rType)) {
+        req.abort().catch(() => {});
+        return;
+      }
+      if (BLOCKED_TRACKER_DOMAINS.some((d) => url.includes(d))) {
+        req.abort().catch(() => {});
+        return;
+      }
+      req.continue().catch(() => {});
+    } catch {
+      // Request may already be handled if frame detached mid-flight
     }
   });
   return p;
+}
+
+async function launchCrawlerBrowser() {
+  return puppeteer.launch({
+    executablePath: CHROME_PATH,
+    headless: 'new',
+    args: [
+      '--no-sandbox',
+      '--disable-setuid-sandbox',
+      '--disable-dev-shm-usage',
+      '--disable-gpu',
+      '--disable-background-timer-throttling',
+      '--disable-renderer-backgrounding',
+      '--disable-blink-features=AutomationControlled',
+      '--js-flags=--max-old-space-size=512'
+    ]
+  });
 }
 
 async function inspectShopPage(page, pageNum) {
@@ -319,17 +361,34 @@ async function main() {
   console.log('⚡ 100% LIVE OGERIO CRAWL & DATABASE STOCK SYNCHRONIZATION');
   console.log('================================================================\n');
 
-  const browser = await puppeteer.launch({
-    executablePath: CHROME_PATH,
-    headless: 'new',
-    args: [
-      '--no-sandbox',
-      '--disable-setuid-sandbox',
-      '--disable-dev-shm-usage',
-      '--disable-gpu',
-      '--disable-blink-features=AutomationControlled'
-    ]
-  });
+  let browser = await launchCrawlerBrowser();
+  let relaunchPromise = null;
+
+  async function ensureBrowser() {
+    if (browser && browser.connected) return browser;
+    if (!relaunchPromise) {
+      relaunchPromise = (async () => {
+        try {
+          if (browser) await browser.close().catch(() => {});
+        } catch {}
+        browser = await launchCrawlerBrowser();
+        return browser;
+      })().finally(() => {
+        relaunchPromise = null;
+      });
+    }
+    return relaunchPromise;
+  }
+
+  async function createFreshPage(oldPage = null) {
+    if (oldPage) {
+      try {
+        if (!oldPage.isClosed()) await oldPage.close().catch(() => {});
+      } catch {}
+    }
+    const activeBrowser = await ensureBrowser();
+    return setupBrowserPage(activeBrowser);
+  }
 
   const pages = await Promise.all(Array.from({ length: CONCURRENCY }, () => setupBrowserPage(browser)));
 
@@ -345,10 +404,19 @@ async function main() {
   let completedPages = 0;
 
   async function worker(tabIndex) {
-    const p = pages[tabIndex];
+    let p = pages[tabIndex];
+    let pagesOnCurrentTab = 0;
+
     while (queue.length > 0) {
       const pageNum = queue.shift();
       if (!pageNum) break;
+
+      // Periodically recycle each tab to avoid renderer memory leaks & frame detachments
+      if (pagesOnCurrentTab >= MAX_PAGES_PER_TAB || !p || p.isClosed()) {
+        p = await createFreshPage(p);
+        pages[tabIndex] = p;
+        pagesOnCurrentTab = 0;
+      }
 
       let retries = 3;
       let ok = false;
@@ -356,6 +424,7 @@ async function main() {
       while (retries >= 0 && !ok) {
         try {
           const result = await inspectShopPage(p, pageNum);
+          pagesOnCurrentTab++;
 
           if (result.status === 404) {
             ok = true;
@@ -379,9 +448,25 @@ async function main() {
           ok = true;
         } catch (e) {
           retries--;
+          const msg = e?.message || '';
+          const shouldRecreateTab =
+            !p ||
+            p.isClosed() ||
+            /detached|target closed|session closed|protocol error|execution context|crashed|disconnected/i.test(msg);
+
+          if (shouldRecreateTab) {
+            try {
+              p = await createFreshPage(p);
+              pages[tabIndex] = p;
+              pagesOnCurrentTab = 0;
+            } catch {
+              // Ignore recovery failure and let retry loop handle it
+            }
+          }
+
           if (retries < 0) {
             failedPages.push(pageNum);
-            console.error(`[Worker ${tabIndex + 1}] Failed page ${pageNum}: ${e.message}`);
+            console.error(`[Worker ${tabIndex + 1}] Failed page ${pageNum}: ${msg}`);
           } else {
             await new Promise((r) => setTimeout(r, 1200 * (3 - retries)));
           }
@@ -392,32 +477,39 @@ async function main() {
 
   await Promise.all(pages.map((_, i) => worker(i)));
 
-  // Sequential rescue pass for any transiently failed pages
+  // Sequential rescue pass for any transiently failed pages (using a fresh recovered tab)
   if (failedPages.length > 0) {
     console.log(`\n🔁 Retrying ${failedPages.length} failed pages sequentially...`);
     const stillFailed = [];
+    let rescuePage = await createFreshPage(null);
     for (const pageNum of failedPages) {
-      try {
-        await new Promise((r) => setTimeout(r, 1000));
-        const result = await inspectShopPage(pages[0], pageNum);
-        if (!result.isBlocked && result.status === 200 && result.items.length > 0) {
-          for (const item of result.items) {
-            if (item.title) liveOgerioMap.set(item.title, item);
+      let rescued = false;
+      for (let attempt = 0; attempt < 2 && !rescued; attempt++) {
+        try {
+          await new Promise((r) => setTimeout(r, 1000));
+          const result = await inspectShopPage(rescuePage, pageNum);
+          if (!result.isBlocked && result.status === 200 && result.items.length > 0) {
+            for (const item of result.items) {
+              if (item.title) liveOgerioMap.set(item.title, item);
+            }
+            completedPages++;
+            rescued = true;
+          } else if (result.status === 404) {
+            rescued = true;
           }
-          completedPages++;
-        } else if (result.status !== 404) {
-          stillFailed.push(pageNum);
+        } catch {
+          rescuePage = await createFreshPage(rescuePage).catch(() => rescuePage);
         }
-      } catch {
-        stillFailed.push(pageNum);
       }
+      if (!rescued) stillFailed.push(pageNum);
     }
+    if (rescuePage && !rescuePage.isClosed()) await rescuePage.close().catch(() => {});
     failedPages.length = 0;
     failedPages.push(...stillFailed);
   }
 
   if (failedPages.length > Math.max(10, totalPages * 0.05) || liveOgerioMap.size < 2000) {
-    await browser.close();
+    await (await ensureBrowser()).close().catch(() => {});
     throw new Error(
       `Aborting sync to protect DB: too few items scraped (${liveOgerioMap.size}) or too many failed pages (${failedPages.length}/${totalPages}).`
     );
@@ -441,7 +533,9 @@ async function main() {
   let sitemapChecked = 0;
   if (unmatchedInitial.length > 0) {
     console.log(`\n🔎 Checking Ogerio product sitemaps for ${unmatchedInitial.length} unmatched DB products...`);
-    const sitemapUrls = await fetchSitemapUrls(pages[0]);
+    const sitemapTab = await createFreshPage(null);
+    const sitemapUrls = await fetchSitemapUrls(sitemapTab);
+    await sitemapTab.close().catch(() => {});
     if (sitemapUrls.length > 0) {
       const sitemapIndex = sitemapUrls.map((url) => {
         const slugPart = url.replace(/^https?:\/\/[^/]+\//, '').replace(/\/+$/, '');
@@ -466,7 +560,8 @@ async function main() {
         console.log(`🌐 Verifying ${directChecks.length} direct Ogerio product URLs from sitemap...`);
         const checkQueue = [...directChecks];
         await Promise.all(
-          pages.slice(0, Math.min(4, pages.length)).map(async (pTab) => {
+          Array.from({ length: Math.min(3, CONCURRENCY) }, async () => {
+            let pTab = await createFreshPage(null);
             while (checkQueue.length > 0) {
               const job = checkQueue.shift();
               if (!job) break;
@@ -483,9 +578,10 @@ async function main() {
                   });
                 }
               } catch {
-                // Skip individual transient error
+                pTab = await createFreshPage(pTab).catch(() => pTab);
               }
             }
+            if (pTab && !pTab.isClosed()) await pTab.close().catch(() => {});
           })
         );
         index = buildLookupIndex(liveOgerioMap.entries());
@@ -493,7 +589,9 @@ async function main() {
     }
   }
 
-  await browser.close();
+  if (browser && browser.connected) {
+    await browser.close().catch(() => {});
+  }
 
   const crawlTime = ((Date.now() - startTime) / 1000).toFixed(1);
   console.log(`\n✅ Finished crawling Ogerio in ${crawlTime}s! Live catalog entries: ${liveOgerioMap.size} (sitemap verified: ${sitemapChecked})`);
