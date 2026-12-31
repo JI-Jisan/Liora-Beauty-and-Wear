@@ -3,7 +3,7 @@ import { Brand } from "@/lib/models";
 import Header from "@/components/Header";
 import BrandDirectoryClient from "@/components/BrandDirectoryClient";
 
-export const revalidate = 60;
+export const revalidate = 300;
 
 export const metadata = {
   title: "All Brands | LIORA Beauty & Wear",

@@ -3,7 +3,7 @@ import { connectToDatabase } from "@/lib/db";
 import { SiteSettings } from "@/lib/models";
 import { DEFAULT_ABOUT_US, normalizeAboutUs, createFounderSlug } from "@/lib/aboutDefaults";
 
-export const revalidate = 60;
+export const revalidate = 300;
 
 const siteUrl = "https://www.liorabeautyandwear.com";
 
