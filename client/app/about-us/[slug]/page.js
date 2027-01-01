@@ -8,7 +8,15 @@ export const revalidate = 300;
 
 const siteUrl = "https://www.liorabeautyandwear.com";
 
-function toAbsUrl(u) {
+function toAbsUrl(raw) {
+  const u =
+    typeof raw === "string"
+      ? raw.trim()
+      : raw && typeof raw.url === "string"
+        ? raw.url.trim()
+        : raw && typeof raw.src === "string"
+          ? raw.src.trim()
+          : "";
   if (!u) return "";
   if (u.startsWith("http://") || u.startsWith("https://")) return u;
   return `${siteUrl}${u.startsWith("/") ? "" : "/"}${u}`;

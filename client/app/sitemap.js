@@ -4,7 +4,15 @@ import { DEFAULT_ABOUT_US, normalizeAboutUs, createFounderSlug } from "@/lib/abo
 
 export const revalidate = 3600;
 
-function toAbsUrl(siteUrl, u) {
+function toAbsUrl(siteUrl, raw) {
+  const u =
+    typeof raw === "string"
+      ? raw.trim()
+      : raw && typeof raw.url === "string"
+        ? raw.url.trim()
+        : raw && typeof raw.src === "string"
+          ? raw.src.trim()
+          : "";
   if (!u) return "";
   if (u.startsWith("http://") || u.startsWith("https://")) return u;
   return `${siteUrl}${u.startsWith("/") ? "" : "/"}${u}`;
