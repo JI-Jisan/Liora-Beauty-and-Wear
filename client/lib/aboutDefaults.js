@@ -510,7 +510,9 @@ export function normalizeAboutUs(raw) {
           legacyGeneric && idx > 0
             ? defMember.tagline
             : m.tagline || defMember.tagline,
-        experienceSummary: m.experienceSummary ?? defMember.experienceSummary,
+        experienceSummary: String(m.experienceSummary ?? defMember.experienceSummary)
+          .replace(/\s*\(অতিরিক্ত পূর্বের কর্মঅভিজ্ঞতা এখান থেকে আপডেট করা যাবে।\)\s*/g, " ")
+          .trim(),
         expertise: Array.isArray(m.expertise) ? m.expertise : defMember.expertise,
         whyLioraTitle: m.whyLioraTitle || defMember.whyLioraTitle,
         whyLiora: m.whyLiora ?? defMember.whyLiora,

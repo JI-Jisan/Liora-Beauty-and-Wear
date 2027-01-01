@@ -269,7 +269,7 @@ export default function AboutLiveEditorHost({
                 cursor: "pointer",
               }}
             >
-              {editable ? "✓ এডিট মোড বন্ধ করুন" : "✏️ লেখা ও ছবি এডিট করুন"}
+              {editable ? "👁️ Visitor View দেখুন (Edit বন্ধ)" : "✏️ লেখা ও ছবি এডিট করুন"}
             </button>
           )}
           {isAdminPanel && (
@@ -1599,6 +1599,33 @@ export default function AboutLiveEditorHost({
             </form>
           </div>
         </div>
+      )}
+      {/* Floating Quick Admin Toggle Pill on Public Storefront */}
+      {!isAdminPanel && typeof onToggleEditable === "function" && (
+        <button
+          type="button"
+          onClick={onToggleEditable}
+          style={{
+            position: "fixed",
+            bottom: "20px",
+            left: "20px",
+            zIndex: 85,
+            background: editable ? "#7A0C2E" : "#252525",
+            color: "#FFFFFF",
+            border: "2px solid #FBCFE8",
+            padding: "10px 16px",
+            borderRadius: "999px",
+            fontSize: "12.5px",
+            fontWeight: "800",
+            cursor: "pointer",
+            boxShadow: "0 10px 26px rgba(122, 12, 46, 0.35)",
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "6px",
+          }}
+        >
+          {editable ? "✏️ Edit Mode ON · 👁️ Visitor View" : "📷 ছবি ও লেখা এডিট করুন"}
+        </button>
       )}
     </div>
   );

@@ -21,12 +21,18 @@ export default function PublicAboutHost({
 }) {
   const { isAdmin } = useAuth();
   const [hasAdminSession, setHasAdminSession] = useState(false);
-  const [editMode, setEditMode] = useState(false);
+  const [editMode, setEditMode] = useState(true);
 
   useEffect(() => {
     try {
-      const tok = typeof window !== "undefined" ? localStorage.getItem("jt_admin_token") : "";
-      if (isAdmin || Boolean(tok)) {
+      if (typeof window !== "undefined") {
+        const tok = localStorage.getItem("jt_admin_token");
+        const flag = localStorage.getItem("jt_admin_logged_in") === "true";
+        const storedRole = localStorage.getItem("jt_user_role") === "admin";
+        if (isAdmin || Boolean(tok) || flag || storedRole) {
+          setHasAdminSession(true);
+        }
+      } else if (isAdmin) {
         setHasAdminSession(true);
       }
     } catch {

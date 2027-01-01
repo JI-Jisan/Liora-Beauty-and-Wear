@@ -293,16 +293,16 @@ export default function FounderProfileView({
         </div>
       </section>
 
-      {/* SECTION 02 — EDUCATIONAL BACKGROUND + COMPACT UNIVERSITY PHOTO */}
+      {/* SECTION 02 — ACADEMIC FOUNDATION + COMPACT POLAROID UNIVERSITY PHOTO */}
       {(hasEduDetails || founder.educationShort || editable) && (
-        <section style={{ padding: "clamp(36px, 5vw, 60px) 20px", background: "#FFF0F5", borderBottom: "1px solid #EFE0E5" }}>
+        <section style={{ padding: "clamp(42px, 5vw, 68px) 20px", background: "linear-gradient(180deg, #FFF5F8 0%, #FFF0F5 100%)", borderBottom: "1px solid #EFE0E5" }}>
           <div style={{ maxWidth: "1120px", margin: "0 auto" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", marginBottom: "22px", flexWrap: "wrap" }}>
               <div>
                 <div style={{ fontSize: "11px", fontWeight: "700", letterSpacing: "2px", textTransform: "uppercase", color: "#7A0C2E", marginBottom: "6px" }}>
-                  02 · ACADEMIC FOUNDATION
+                  02 · ACADEMIC CHAPTER · পড়াশোনা ও ভিত্তি
                 </div>
-                <h2 style={{ margin: 0, fontFamily: "var(--font-playfair), Georgia, serif", fontSize: "clamp(24px, 3vw, 32px)", color: "#252525" }}>
+                <h2 style={{ margin: 0, fontFamily: "var(--font-playfair), Georgia, serif", fontSize: "clamp(24px, 3vw, 34px)", color: "#252525" }}>
                   Educational Background
                 </h2>
               </div>
@@ -310,92 +310,124 @@ export default function FounderProfileView({
             </div>
 
             <div className={founder.graduationPhoto || editable ? "founder-edu-with-photo" : ""}>
-              <div className="founder-edu-grid">
-                {(edu.degree || founder.educationShort || editable) && (
-                  <div style={{ background: "#FFFFFF", border: "1px solid #EFE0E5", borderRadius: "10px", padding: "18px 20px" }}>
-                    <div style={{ fontSize: "11px", fontWeight: "700", color: "#777777", textTransform: "uppercase", letterSpacing: "1px", marginBottom: "6px" }}>
-                      Degree
+              <div
+                style={{
+                  background: "#FFFFFF",
+                  border: "1px solid #EAD3DC",
+                  borderRadius: "14px",
+                  padding: "clamp(20px, 3vw, 28px)",
+                  boxShadow: "0 10px 28px rgba(122, 12, 46, 0.04)",
+                }}
+              >
+                <div style={{ fontFamily: "var(--font-playfair), Georgia, serif", fontSize: "15px", fontStyle: "italic", color: "#7A0C2E", marginBottom: "14px" }}>
+                  “যেখান থেকে জ্ঞান, শৃঙ্খলা আর বড় কিছু গড়ার ভাবনাটা তৈরি হয়েছিল…”
+                </div>
+                <div className="founder-edu-grid">
+                  {(edu.degree || founder.educationShort || editable) && (
+                    <div style={{ background: "#FFF9FB", border: "1px solid #EFE0E5", borderRadius: "10px", padding: "15px 18px" }}>
+                      <div style={{ fontSize: "10.5px", fontWeight: "700", color: "#777777", textTransform: "uppercase", letterSpacing: "1px", marginBottom: "5px" }}>
+                        Degree
+                      </div>
+                      <div style={{ fontSize: "15.5px", fontWeight: "700", color: "#252525" }}>
+                        {edu.degree || founder.educationShort || "To be confirmed"}
+                      </div>
                     </div>
-                    <div style={{ fontSize: "15.5px", fontWeight: "700", color: "#252525" }}>
-                      {edu.degree || founder.educationShort || "To be confirmed"}
-                    </div>
-                  </div>
-                )}
+                  )}
 
-                {(edu.department || editable) && (
-                  <div style={{ background: "#FFFFFF", border: "1px solid #EFE0E5", borderRadius: "10px", padding: "18px 20px" }}>
-                    <div style={{ fontSize: "11px", fontWeight: "700", color: "#777777", textTransform: "uppercase", letterSpacing: "1px", marginBottom: "6px" }}>
-                      Department / Subject
+                  {(edu.department || editable) && (
+                    <div style={{ background: "#FFF9FB", border: "1px solid #EFE0E5", borderRadius: "10px", padding: "15px 18px" }}>
+                      <div style={{ fontSize: "10.5px", fontWeight: "700", color: "#777777", textTransform: "uppercase", letterSpacing: "1px", marginBottom: "5px" }}>
+                        Department / Subject
+                      </div>
+                      <div style={{ fontSize: "15.5px", fontWeight: "700", color: "#252525" }}>
+                        {edu.department || "To be updated"}
+                      </div>
                     </div>
-                    <div style={{ fontSize: "15.5px", fontWeight: "700", color: "#252525" }}>
-                      {edu.department || "To be updated"}
-                    </div>
-                  </div>
-                )}
+                  )}
 
-                {(edu.institution || editable) && (
-                  <div style={{ background: "#FFFFFF", border: "1px solid #EFE0E5", borderRadius: "10px", padding: "18px 20px" }}>
-                    <div style={{ fontSize: "11px", fontWeight: "700", color: "#777777", textTransform: "uppercase", letterSpacing: "1px", marginBottom: "6px" }}>
-                      University / Institution
+                  {(edu.institution || editable) && (
+                    <div style={{ background: "#FFF9FB", border: "1px solid #EFE0E5", borderRadius: "10px", padding: "15px 18px" }}>
+                      <div style={{ fontSize: "10.5px", fontWeight: "700", color: "#777777", textTransform: "uppercase", letterSpacing: "1px", marginBottom: "5px" }}>
+                        University / Institution
+                      </div>
+                      <div style={{ fontSize: "15.5px", fontWeight: "700", color: "#252525" }}>
+                        {edu.institution || "To be confirmed"}
+                      </div>
                     </div>
-                    <div style={{ fontSize: "15.5px", fontWeight: "700", color: "#252525" }}>
-                      {edu.institution || "To be confirmed"}
-                    </div>
-                  </div>
-                )}
+                  )}
 
-                {(edu.graduationYear || editable) && (
-                  <div style={{ background: "#FFFFFF", border: "1px solid #EFE0E5", borderRadius: "10px", padding: "18px 20px" }}>
-                    <div style={{ fontSize: "11px", fontWeight: "700", color: "#777777", textTransform: "uppercase", letterSpacing: "1px", marginBottom: "6px" }}>
-                      Graduation Year
+                  {(edu.graduationYear || editable) && (
+                    <div style={{ background: "#FFF9FB", border: "1px solid #EFE0E5", borderRadius: "10px", padding: "15px 18px" }}>
+                      <div style={{ fontSize: "10.5px", fontWeight: "700", color: "#777777", textTransform: "uppercase", letterSpacing: "1px", marginBottom: "5px" }}>
+                        Graduation Year
+                      </div>
+                      <div style={{ fontSize: "15.5px", fontWeight: "700", color: "#252525" }}>
+                        {edu.graduationYear || "To be confirmed"}
+                      </div>
                     </div>
-                    <div style={{ fontSize: "15.5px", fontWeight: "700", color: "#252525" }}>
-                      {edu.graduationYear || "To be confirmed"}
-                    </div>
-                  </div>
-                )}
+                  )}
 
-                {(edu.certifications || editable) && (
-                  <div style={{ background: "#FFFFFF", border: "1px solid #EFE0E5", borderRadius: "10px", padding: "18px 20px" }}>
-                    <div style={{ fontSize: "11px", fontWeight: "700", color: "#777777", textTransform: "uppercase", letterSpacing: "1px", marginBottom: "6px" }}>
-                      Relevant Certifications
+                  {(edu.certifications || editable) && (
+                    <div style={{ background: "#FFF9FB", border: "1px solid #EFE0E5", borderRadius: "10px", padding: "15px 18px" }}>
+                      <div style={{ fontSize: "10.5px", fontWeight: "700", color: "#777777", textTransform: "uppercase", letterSpacing: "1px", marginBottom: "5px" }}>
+                        Relevant Certifications
+                      </div>
+                      <div style={{ fontSize: "14.5px", color: "#252525", lineHeight: 1.6 }}>
+                        {edu.certifications || "Optional — এডিট বাটনে ক্লিক করে যোগ করুন"}
+                      </div>
                     </div>
-                    <div style={{ fontSize: "14.5px", color: "#252525", lineHeight: 1.6 }}>
-                      {edu.certifications || "Optional — অ্যাডমিন থেকে যোগ করুন"}
-                    </div>
-                  </div>
-                )}
+                  )}
 
-                {(edu.achievements || editable) && (
-                  <div style={{ background: "#FFFFFF", border: "1px solid #EFE0E5", borderRadius: "10px", padding: "18px 20px" }}>
-                    <div style={{ fontSize: "11px", fontWeight: "700", color: "#777777", textTransform: "uppercase", letterSpacing: "1px", marginBottom: "6px" }}>
-                      Academic Highlights
+                  {(edu.achievements || editable) && (
+                    <div style={{ background: "#FFF9FB", border: "1px solid #EFE0E5", borderRadius: "10px", padding: "15px 18px" }}>
+                      <div style={{ fontSize: "10.5px", fontWeight: "700", color: "#777777", textTransform: "uppercase", letterSpacing: "1px", marginBottom: "5px" }}>
+                        Academic Highlights
+                      </div>
+                      <div style={{ fontSize: "14.5px", color: "#252525", lineHeight: 1.6 }}>
+                        {edu.achievements || "Optional — এডিট বাটনে ক্লিক করে যোগ করুন"}
+                      </div>
                     </div>
-                    <div style={{ fontSize: "14.5px", color: "#252525", lineHeight: 1.6 }}>
-                      {edu.achievements || "Optional — অ্যাডমিন থেকে যোগ করুন"}
-                    </div>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
 
               {(founder.graduationPhoto || editable) && (
-                <div style={{ maxWidth: "280px", width: "100%", margin: "0 auto" }}>
+                <div
+                  style={{
+                    maxWidth: "245px",
+                    width: "100%",
+                    margin: "0 auto",
+                    background: "#FFFFFF",
+                    padding: "10px 10px 14px",
+                    borderRadius: "12px",
+                    border: "1px solid #EBD4DC",
+                    boxShadow: "0 14px 32px rgba(122, 12, 46, 0.08)",
+                  }}
+                >
                   <FounderPhotoFrame
                     src={founder.graduationPhoto}
                     alt={`${founder.name} — University / Academic`}
                     ratio="4 / 3"
                     name={founder.name}
-                    slotLabel="University Photo (ছোট)"
+                    slotLabel="University Memory (ছোট ছবি)"
                     isPortrait={true}
                     editable={editable}
                     onUploadClick={() => onUploadFounderPhoto && onUploadFounderPhoto(currentIndex, "graduationPhoto")}
-                    rounded="10px"
+                    rounded="8px"
                   />
-                  {(edu.institution || editable) && (
-                    <div style={{ fontSize: "11.5px", color: "#777777", textAlign: "center", marginTop: "6px" }}>
-                      {edu.institution || "University / Campus Photo"}
-                    </div>
-                  )}
+                  <div
+                    style={{
+                      fontFamily: "var(--font-playfair), Georgia, serif",
+                      fontSize: "12.5px",
+                      fontStyle: "italic",
+                      color: "#7A0C2E",
+                      textAlign: "center",
+                      marginTop: "10px",
+                      lineHeight: 1.4,
+                    }}
+                  >
+                    {edu.institution || "🎓 বিশ্ববিদ্যালয় জীবনের স্মৃতি"}
+                  </div>
                 </div>
               )}
             </div>
@@ -488,38 +520,75 @@ export default function FounderProfileView({
         </div>
       </section>
 
-      {/* SECTION 05 — ENTREPRENEURIAL JOURNEY & CHALLENGES */}
-      <section style={{ padding: "clamp(44px, 5vw, 72px) 20px", borderBottom: "1px solid #F3E6EA" }}>
+      {/* SECTION 05 — ENTREPRENEURIAL JOURNEY & CHALLENGES (NOVEL STORY + WIDE DOCUMENTARY PHOTO) */}
+      <section style={{ padding: "clamp(48px, 5vw, 76px) 20px", borderBottom: "1px solid #F3E6EA", background: "#FFFFFF" }}>
         <div style={{ maxWidth: "1120px", margin: "0 auto" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", marginBottom: "16px", flexWrap: "wrap" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", marginBottom: "22px", flexWrap: "wrap" }}>
             <div>
               <div style={{ fontSize: "11px", fontWeight: "700", letterSpacing: "2px", textTransform: "uppercase", color: "#7A0C2E", marginBottom: "6px" }}>
-                05 · ENTREPRENEURIAL JOURNEY & CHALLENGES
+                05 · CHAPTER II · সংগ্রাম ও পথচলার গল্প
               </div>
-              <h2 style={{ margin: 0, fontFamily: "var(--font-playfair), Georgia, serif", fontSize: "clamp(24px, 3vw, 34px)", color: "#252525" }}>
+              <h2 style={{ margin: 0, fontFamily: "var(--font-playfair), Georgia, serif", fontSize: "clamp(26px, 3.2vw, 36px)", color: "#252525" }}>
                 Building From the Ground Up
               </h2>
             </div>
             <SectionEditButton editable={editable} onClick={() => triggerEdit("journey")} />
           </div>
 
-          <div className={founder.journeyPhoto || editable ? "founder-two-col" : ""} style={{ marginBottom: "28px" }}>
-            <p style={{ margin: 0, fontSize: "16px", lineHeight: 1.85, color: "#3D3D3D", maxWidth: "880px" }}>
-              {founder.personalStory}
-            </p>
+          <div className={founder.journeyPhoto || editable ? "founder-two-col" : ""} style={{ marginBottom: "30px" }}>
+            <div
+              style={{
+                background: "linear-gradient(135deg, #FFF9FB 0%, #FFFFFF 100%)",
+                borderLeft: "4px solid #7A0C2E",
+                borderTop: "1px solid #F2DCE4",
+                borderRight: "1px solid #F2DCE4",
+                borderBottom: "1px solid #F2DCE4",
+                borderRadius: "0 14px 14px 0",
+                padding: "clamp(20px, 3vw, 28px)",
+                boxShadow: "0 8px 24px rgba(122, 12, 46, 0.04)",
+              }}
+            >
+              <div style={{ fontSize: "11.5px", fontWeight: "700", letterSpacing: "1.4px", textTransform: "uppercase", color: "#9D174D", marginBottom: "10px" }}>
+                মাঠপর্যায়ের অভিজ্ঞতা
+              </div>
+              <p style={{ margin: 0, fontSize: "16px", lineHeight: 1.9, color: "#2E2E2E" }}>
+                {founder.personalStory}
+              </p>
+            </div>
+
             {(founder.journeyPhoto || editable) && (
-              <div>
+              <div
+                style={{
+                  background: "#FFFFFF",
+                  padding: "10px 10px 14px",
+                  borderRadius: "14px",
+                  border: "1px solid #EBD4DC",
+                  boxShadow: "0 14px 34px rgba(122, 12, 46, 0.08)",
+                }}
+              >
                 <FounderPhotoFrame
                   src={founder.journeyPhoto}
                   alt={`${founder.name} — Field & Journey`}
                   ratio="16 / 10"
                   name={founder.name}
-                  slotLabel="Documentary Journey Photo (ঐচ্ছিক)"
+                  slotLabel="শুরুর সংগ্রাম ও মাঠের ছবি (16:10)"
                   isPortrait={false}
                   editable={editable}
                   onUploadClick={() => onUploadFounderPhoto && onUploadFounderPhoto(currentIndex, "journeyPhoto")}
                   rounded="10px"
                 />
+                <div
+                  style={{
+                    fontFamily: "var(--font-playfair), Georgia, serif",
+                    fontSize: "12.5px",
+                    fontStyle: "italic",
+                    color: "#7A0C2E",
+                    textAlign: "center",
+                    marginTop: "9px",
+                  }}
+                >
+                  মাঠপর্যায়ে পরিশ্রম ও শুরুর দিনগুলো · {founder.name}
+                </div>
               </div>
             )}
           </div>
@@ -530,19 +599,20 @@ export default function FounderProfileView({
                 <div
                   key={st.id || sIdx}
                   style={{
-                    background: "#FFF0F5",
+                    background: "linear-gradient(180deg, #FFF5F8 0%, #FFFFFF 100%)",
                     border: "1px solid #EBD4DC",
-                    borderRadius: "10px",
+                    borderRadius: "14px",
                     padding: "22px",
+                    boxShadow: "0 6px 18px rgba(122, 12, 46, 0.04)",
                   }}
                 >
-                  <div style={{ fontSize: "12px", fontWeight: "800", color: "#7A0C2E", marginBottom: "8px" }}>
-                    STEP {String(sIdx + 1).padStart(2, "0")}
+                  <div style={{ fontSize: "11.5px", fontWeight: "800", letterSpacing: "1.4px", color: "#7A0C2E", marginBottom: "8px" }}>
+                    অধ্যায় {String(sIdx + 1).padStart(2, "0")}
                   </div>
-                  <h3 style={{ margin: "0 0 8px", fontFamily: "var(--font-playfair), Georgia, serif", fontSize: "19px", color: "#252525" }}>
+                  <h3 style={{ margin: "0 0 8px", fontFamily: "var(--font-playfair), Georgia, serif", fontSize: "19.5px", color: "#252525" }}>
                     {st.title}
                   </h3>
-                  <p style={{ margin: 0, fontSize: "14px", lineHeight: 1.7, color: "#555555" }}>
+                  <p style={{ margin: 0, fontSize: "14.5px", lineHeight: 1.75, color: "#555555" }}>
                     {st.description}
                   </p>
                 </div>
@@ -552,15 +622,15 @@ export default function FounderProfileView({
         </div>
       </section>
 
-      {/* SECTION 06 — ROLE & RESPONSIBILITIES AT LIORA (WITH LARGE WORKING PHOTO) */}
-      <section style={{ padding: "clamp(44px, 5vw, 72px) 20px", background: "#FFF0F5", borderBottom: "1px solid #EFE0E5" }}>
+      {/* SECTION 06 — ROLE & RESPONSIBILITIES AT LIORA (ALTERNATING: LARGE WORKING PHOTO LEFT + WORK STORY RIGHT) */}
+      <section style={{ padding: "clamp(48px, 5vw, 76px) 20px", background: "#FFF0F5", borderBottom: "1px solid #EFE0E5" }}>
         <div style={{ maxWidth: "1120px", margin: "0 auto" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", marginBottom: "22px", flexWrap: "wrap" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", marginBottom: "24px", flexWrap: "wrap" }}>
             <div>
               <div style={{ fontSize: "11px", fontWeight: "700", letterSpacing: "2px", textTransform: "uppercase", color: "#7A0C2E", marginBottom: "6px" }}>
-                06 · ROLE & RESPONSIBILITIES AT LIORA
+                06 · CHAPTER III · কাজের গল্প ও দায়িত্ব
               </div>
-              <h2 style={{ margin: 0, fontFamily: "var(--font-playfair), Georgia, serif", fontSize: "clamp(24px, 3vw, 34px)", color: "#252525" }}>
+              <h2 style={{ margin: 0, fontFamily: "var(--font-playfair), Georgia, serif", fontSize: "clamp(26px, 3.2vw, 36px)", color: "#252525" }}>
                 {founder.role}
               </h2>
             </div>
@@ -568,6 +638,43 @@ export default function FounderProfileView({
           </div>
 
           <div className={founder.workingPhoto || editable ? "founder-role-split" : ""}>
+            {/* Working Portrait on LEFT where work & daily responsibilities come alive */}
+            {(founder.workingPhoto || editable) && (
+              <div
+                style={{
+                  background: "#FFFFFF",
+                  padding: "12px 12px 16px",
+                  borderRadius: "16px",
+                  border: "1px solid #EBD4DC",
+                  boxShadow: "0 16px 38px rgba(122, 12, 46, 0.09)",
+                }}
+              >
+                <FounderPhotoFrame
+                  src={founder.workingPhoto}
+                  alt={`${founder.name} — Working at LIORA`}
+                  ratio="3 / 2"
+                  name={founder.name}
+                  slotLabel="Working Photo (কাজের মুহূর্ত · বড় 3:2)"
+                  isPortrait={false}
+                  editable={editable}
+                  onUploadClick={() => onUploadFounderPhoto && onUploadFounderPhoto(currentIndex, "workingPhoto")}
+                  rounded="10px"
+                />
+                <div
+                  style={{
+                    fontFamily: "var(--font-playfair), Georgia, serif",
+                    fontSize: "13px",
+                    fontStyle: "italic",
+                    color: "#7A0C2E",
+                    textAlign: "center",
+                    marginTop: "10px",
+                  }}
+                >
+                  কাজের সময় · {founder.role} at LIORA Beauty & Wear
+                </div>
+              </div>
+            )}
+
             <div>
               {(founder.responsibilities || []).length > 0 ? (
                 <div className={founder.workingPhoto || editable ? "founder-resp-single" : "founder-resp-grid"}>
@@ -577,17 +684,19 @@ export default function FounderProfileView({
                       style={{
                         background: "#FFFFFF",
                         border: "1px solid #EFE0E5",
+                        borderLeft: "3px solid #7A0C2E",
                         borderRadius: "10px",
                         padding: "16px 18px",
                         display: "flex",
                         alignItems: "flex-start",
                         gap: "12px",
+                        boxShadow: "0 4px 14px rgba(122, 12, 46, 0.03)",
                       }}
                     >
-                      <span style={{ fontFamily: "var(--font-playfair), Georgia, serif", fontSize: "16px", fontWeight: "700", color: "#7A0C2E", minWidth: "24px" }}>
+                      <span style={{ fontFamily: "var(--font-playfair), Georgia, serif", fontSize: "17px", fontWeight: "700", color: "#7A0C2E", minWidth: "26px" }}>
                         {String(rIdx + 1).padStart(2, "0")}
                       </span>
-                      <div style={{ fontSize: "14.5px", fontWeight: "600", color: "#252525", lineHeight: 1.55 }}>
+                      <div style={{ fontSize: "15px", fontWeight: "600", color: "#252525", lineHeight: 1.55 }}>
                         {item}
                       </div>
                     </div>
@@ -595,7 +704,7 @@ export default function FounderProfileView({
                 </div>
               ) : (
                 <div style={{ background: "#FFFFFF", border: "1px dashed #DFB4C3", borderRadius: "10px", padding: "22px", fontSize: "14.5px", color: "#777777" }}>
-                  দায়িত্বসমূহ এখনো নিশ্চিত করা হয়নি। অ্যাডমিন প্যানেল থেকে এডিট বাটনে ক্লিক করে যুক্ত করা যাবে।
+                  দায়িত্বসমূহ এখনো নিশ্চিত করা হয়নি। এডিট বাটনে ক্লিক করে যুক্ত করা যাবে।
                 </div>
               )}
 
@@ -605,23 +714,6 @@ export default function FounderProfileView({
                 </p>
               )}
             </div>
-
-            {/* Working Portrait right where work & responsibilities are discussed */}
-            {(founder.workingPhoto || editable) && (
-              <div>
-                <FounderPhotoFrame
-                  src={founder.workingPhoto}
-                  alt={`${founder.name} — Working at LIORA`}
-                  ratio="3 / 2"
-                  name={founder.name}
-                  slotLabel="Working Photo (কাজের ছবি · বড় 3:2)"
-                  isPortrait={false}
-                  editable={editable}
-                  onUploadClick={() => onUploadFounderPhoto && onUploadFounderPhoto(currentIndex, "workingPhoto")}
-                  rounded="12px"
-                />
-              </div>
-            )}
           </div>
         </div>
       </section>
@@ -677,35 +769,46 @@ export default function FounderProfileView({
         </section>
       )}
 
-      {/* SECTION 08 — VISION & LEADERSHIP PHILOSOPHY */}
-      <section style={{ padding: "clamp(44px, 5vw, 72px) 20px", borderBottom: "1px solid #F3E6EA" }}>
+      {/* SECTION 08 — DREAM, VISION & LEADERSHIP PHILOSOPHY (EMOTIONAL VISION + EDITORIAL PORTRAIT) */}
+      <section style={{ padding: "clamp(48px, 5vw, 78px) 20px", borderBottom: "1px solid #F3E6EA", background: "linear-gradient(180deg, #FFFFFF 0%, #FFF9FB 100%)" }}>
         <div style={{ maxWidth: "1120px", margin: "0 auto" }}>
           <div className={founder.editorialPhoto || editable ? "founder-two-col" : ""}>
             <div style={{ maxWidth: founder.editorialPhoto || editable ? "100%" : "880px", margin: "0 auto" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", marginBottom: "12px", flexWrap: "wrap" }}>
                 <span style={{ fontSize: "11px", fontWeight: "700", letterSpacing: "2px", textTransform: "uppercase", color: "#7A0C2E" }}>
-                  08 · VISION & LEADERSHIP PHILOSOPHY
+                  08 · CHAPTER IV · স্বপ্ন, লক্ষ্য ও ভবিষ্যৎ দর্শন
                 </span>
                 <SectionEditButton editable={editable} onClick={() => triggerEdit("vision")} />
               </div>
-              <h2 style={{ margin: "0 0 18px", fontFamily: "var(--font-playfair), Georgia, serif", fontSize: "clamp(26px, 3.2vw, 36px)", color: "#252525" }}>
-                Looking Ahead
+              <h2 style={{ margin: "0 0 18px", fontFamily: "var(--font-playfair), Georgia, serif", fontSize: "clamp(26px, 3.2vw, 38px)", color: "#252525" }}>
+                Looking Ahead — আমাদের স্বপ্ন ও লক্ষ্য
               </h2>
-              <p style={{ margin: "0 0 22px", fontSize: "16px", lineHeight: 1.85, color: "#3D3D3D" }}>
-                {founder.vision}
-              </p>
+              <div
+                style={{
+                  background: "#FFFFFF",
+                  border: "1px solid #EFE0E5",
+                  borderRadius: "14px",
+                  padding: "22px 24px",
+                  marginBottom: "20px",
+                  boxShadow: "0 8px 24px rgba(122, 12, 46, 0.04)",
+                }}
+              >
+                <p style={{ margin: 0, fontSize: "16.5px", lineHeight: 1.9, color: "#333333" }}>
+                  {founder.vision}
+                </p>
+              </div>
               {founder.visionQuote && (
                 <div
                   style={{
-                    padding: "18px 22px",
+                    padding: "20px 24px",
                     background: "#FFF0F5",
                     borderLeft: "4px solid #7A0C2E",
-                    borderRadius: "0 10px 10px 0",
+                    borderRadius: "0 12px 12px 0",
                     fontFamily: "var(--font-playfair), Georgia, serif",
-                    fontSize: "18px",
+                    fontSize: "18.5px",
                     fontStyle: "italic",
                     color: "#7A0C2E",
-                    lineHeight: 1.55,
+                    lineHeight: 1.6,
                   }}
                 >
                   “{founder.visionQuote}”
@@ -714,18 +817,41 @@ export default function FounderProfileView({
             </div>
 
             {(founder.editorialPhoto || editable) && (
-              <div style={{ maxWidth: "320px", width: "100%", margin: "0 auto" }}>
+              <div
+                style={{
+                  maxWidth: "310px",
+                  width: "100%",
+                  margin: "0 auto",
+                  background: "#FFFFFF",
+                  padding: "10px 10px 14px",
+                  borderRadius: "14px",
+                  border: "1px solid #EBD4DC",
+                  boxShadow: "0 14px 34px rgba(122, 12, 46, 0.09)",
+                }}
+              >
                 <FounderPhotoFrame
                   src={founder.editorialPhoto}
                   alt={`${founder.name} — Editorial Portrait`}
                   ratio="4 / 5"
                   name={founder.name}
-                  slotLabel="Editorial Vision Portrait (ঐচ্ছিক 4:5)"
+                  slotLabel="স্বপ্ন ও ভিশন পোর্ট্রেট (4:5)"
                   isPortrait={true}
                   editable={editable}
                   onUploadClick={() => onUploadFounderPhoto && onUploadFounderPhoto(currentIndex, "editorialPhoto")}
-                  rounded="12px"
+                  rounded="10px"
                 />
+                <div
+                  style={{
+                    fontFamily: "var(--font-playfair), Georgia, serif",
+                    fontSize: "12.5px",
+                    fontStyle: "italic",
+                    color: "#7A0C2E",
+                    textAlign: "center",
+                    marginTop: "9px",
+                  }}
+                >
+                  স্বপ্ন ও অঙ্গীকার · {founder.name}
+                </div>
               </div>
             )}
           </div>
