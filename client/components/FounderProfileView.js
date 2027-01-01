@@ -151,7 +151,7 @@ export default function FounderProfileView({
             <div style={{ maxWidth: "430px", width: "100%", margin: "0 auto" }}>
               <FounderPhotoFrame
                 src={founder.avatar}
-                alt={`${founder.name} — ${founder.role}`}
+                alt={`${founder.name} — ${founder.role}${founder.isFounder ? ` & Owner of ${brandName}` : ` at ${brandName}`}`}
                 ratio="4 / 5"
                 name={founder.name}
                 slotLabel="Photo A · Executive Portrait (4:5)"

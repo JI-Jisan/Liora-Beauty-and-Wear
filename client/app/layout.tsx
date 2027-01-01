@@ -90,9 +90,11 @@ export default function RootLayout({
     foundingDate: "2026",
     founder: {
       "@type": "Person",
+      "@id": `${siteUrl}/about-us/jahidul-islam-jisan#person`,
       name: "Jahidul Islam Jisan",
-      jobTitle: "Founder & Operations Lead",
-      url: `${siteUrl}/about-us`,
+      alternateName: ["Jisan", "Md Jahidul Islam Jisan"],
+      jobTitle: "CEO & Managing Director",
+      url: `${siteUrl}/about-us/jahidul-islam-jisan`,
       sameAs: ["https://www.facebook.com/share/19YizuGAnM/"],
     },
     sameAs: ["https://www.facebook.com/share/19YizuGAnM/"],

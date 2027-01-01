@@ -1,7 +1,14 @@
 import { connectToDatabase } from "@/lib/db";
-import { Product, Brand } from "@/lib/models";
+import { Product, Brand, SiteSettings } from "@/lib/models";
+import { DEFAULT_ABOUT_US, normalizeAboutUs, createFounderSlug } from "@/lib/aboutDefaults";
 
 export const revalidate = 3600;
+
+function toAbsUrl(siteUrl, u) {
+  if (!u) return "";
+  if (u.startsWith("http://") || u.startsWith("https://")) return u;
+  return `${siteUrl}${u.startsWith("/") ? "" : "/"}${u}`;
+}
 
 export default async function sitemap() {
   const siteUrl = "https://www.liorabeautyandwear.com";
@@ -30,14 +37,32 @@ export default async function sitemap() {
   try {
     await connectToDatabase();
 
-    const [products, brands] = await Promise.all([
+    const [products, brands, settings] = await Promise.all([
       Product.find({ inStock: true })
         .select("_id updatedAt")
         .sort({ updatedAt: -1 })
         .limit(5000)
         .lean(),
       Brand.find({ isActive: true }).select("slug updatedAt").lean(),
+      SiteSettings.findOne().select("aboutUs updatedAt").lean(),
     ]);
+
+    const aboutUs = normalizeAboutUs(settings?.aboutUs || DEFAULT_ABOUT_US);
+    const founderRoutes = (aboutUs.teamMembers || []).map((m, idx) => {
+      const slug = m.slug || createFounderSlug(m.name, idx);
+      const imgs = [m.avatar, m.workingPhoto, m.editorialPhoto, m.journeyPhoto, m.graduationPhoto]
+        .map((u) => toAbsUrl(siteUrl, u))
+        .filter(Boolean);
+      return {
+        url: `${siteUrl}/about-us/${slug}`,
+        lastModified: settings?.updatedAt
+          ? new Date(settings.updatedAt).toISOString()
+          : new Date().toISOString(),
+        changeFrequency: "weekly",
+        priority: m.isFounder ? 0.9 : 0.75,
+        ...(imgs.length > 0 ? { images: imgs } : {}),
+      };
+    });
 
     const productRoutes = (products || []).map((p) => ({
       url: `${siteUrl}/products/${p._id}`,
@@ -53,7 +78,7 @@ export default async function sitemap() {
       priority: 0.7,
     }));
 
-    return [...staticRoutes, ...productRoutes, ...brandRoutes];
+    return [...staticRoutes, ...founderRoutes, ...productRoutes, ...brandRoutes];
   } catch (error) {
     console.error("Error generating sitemap:", error);
     return staticRoutes;
